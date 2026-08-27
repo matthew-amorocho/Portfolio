@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Autonomous Pick-and-Place with a WidowX 250 Arm — Matthew Amorocho</title>
+  <meta name="description" content="A vision-guided robotic arm pipeline combining OpenCV detection, particle-filter state estimation, sampling-based motion planning, MoveIt inverse kinematics, and closed-loop PID control.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ============================== DOC HERO ============================== -->
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Autonomous Pick-and-Place with a WidowX 250 Arm</h1>
+      <p class="dek">
+        A vision-guided robotic arm pipeline for a simulated airport sorting task — OpenCV object detection,
+        particle-filter state estimation, a probabilistic roadmap searched with A*, MoveIt inverse kinematics,
+        and closed-loop PID trajectory tracking, working together end to end.
+      </p>
+      <div class="tag-row">
+        <span class="tag">Python</span><span class="tag">ROS / MoveIt</span><span class="tag">OpenCV</span>
+        <span class="tag">Particle Filter</span><span class="tag">Sampling-Based Motion Planning</span><span class="tag">PID Control</span>
+      </div>
+      <p class="authors">Matthew Amorocho (solo) · Cornell CS 4750, Fall 2025</p>
+    </div>
+  </div>
+
+  <!-- ============================== DOC LAYOUT ============================== -->
+  <div class="doc-layout">
+
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#scenario">Scenario</a></li>
+        <li><a href="#architecture">System Architecture</a></li>
+        <li><a href="#perception">Perception: Tracking a Moving Target</a></li>
+        <li><a href="#grasping">Vision-Gated Grasping</a></li>
+        <li><a href="#planning">Motion Planning: Roadmap &amp; Search</a></li>
+        <li><a href="#control">Control: Joint-Space PID Tracking</a></li>
+        <li><a href="#scene">Collision-Aware Scene Management</a></li>
+        <li><a href="#rationale">Design Rationale</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#appendix">Appendix</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="scenario">
+        <h2><span class="num">§ 01</span> Scenario</h2>
+        <p>
+          It's 2050, and robots have taken over item-sorting in a simulated airport terminal. A WidowX 250
+          robotic arm sits beside a conveyor belt, a table, and a trash bin. Three items — a tray, a can, and
+          a wallet — move down the belt one at a time; the arm has to spot each one, plan a collision-free
+          path to it, grasp it, and place it in the correct destination. The tray's position is known in
+          advance; the can and wallet are not — the arm has to <strong>track</strong> them visually before it
+          can commit to a grasp.
+        </p>
+      </section>
+
+      <section id="architecture">
+        <h2><span class="num">§ 02</span> System Architecture</h2>
+        <p>The task runs through five cooperating stages, each a self-contained module:</p>
+        <table>
+          <tr><th>Stage</th><th>Module</th><th>Role</th></tr>
+          <tr><td>Simulation</td><td><code>Env</code></td><td>Animates the tray/can/wallet mesh sliding down the conveyor at 10 Hz.</td></tr>
+          <tr><td>Perception</td><td><code>CylinderTracker</code></td><td>HSV color thresholding + contour detection (OpenCV) locates the object in-frame; synthetic noise is injected on top of the true position to simulate imperfect sensing.</td></tr>
+          <tr><td>State Estimation</td><td><code>ParticleFilter</code> (600 particles)</td><td>Fuses noisy detections over time with a constant-velocity motion model, resampling every frame to track a smoothed position estimate.</td></tr>
+          <tr><td>Planning</td><td><code>Roadmap</code> + <code>ASTARPlanner</code></td><td>A probabilistic roadmap (PRM) over the arm's 6D joint space, searched with A* for a collision-free path.</td></tr>
+          <tr><td>Kinematics</td><td><code>compute_ik()</code> (MoveIt <code>/compute_ik</code>)</td><td>Converts a target end-effector pose into a joint configuration.</td></tr>
+          <tr><td>Control</td><td><code>PIDController</code></td><td>A joint-space velocity PID controller that tracks the planned path waypoint by waypoint.</td></tr>
+          <tr><td>Scene</td><td><code>Widowx250ArmPlanning</code></td><td>Registers, attaches, and detaches collision objects in MoveIt as items are picked up and set down.</td></tr>
+        </table>
+      </section>
+
+      <section id="perception">
+        <h2><span class="num">§ 03</span> Perception: Tracking a Moving Target</h2>
+        <p>
+          Rather than reading a hardcoded position, the can and wallet are detected the way a real vision
+          system would have to. <code>CylinderTracker.get_detection()</code> converts each camera frame to
+          HSV, thresholds for the object's color, and finds its center via contour detection
+          (<code>cv2.minEnclosingCircle</code>). To make the problem non-trivial, the system deliberately
+          corrupts roughly 30% of detections with injected Gaussian noise before they ever reach the filter.
+        </p>
+        <p>
+          A particle filter — 600 particles, seeded with a constant-velocity motion model — absorbs that
+          noisy detection stream. Each frame it <strong>predicts</strong> forward using the motion model,
+          <strong>updates</strong> particle weights against the (possibly noisy) detection, and
+          <strong>resamples</strong>. The filter's converged mean is what actually gets published as the
+          object's estimated position, and what the pickup logic waits on before committing to a grasp.
+        </p>
+      </section>
+
+      <section id="grasping">
+        <h2><span class="num">§ 04</span> Vision-Gated Grasping</h2>
+        <p>
+          The tray is picked up blind, at a hardcoded pose. The can and wallet are gated on the particle
+          filter above: the arm polls <code>pf.mean_and_variance()</code> until it returns a value, converts
+          that estimate into robot-frame coordinates, and only commits to the pickup if the estimate falls
+          within a reachable threshold — skipping the grasp entirely if the tracked position looks
+          unreachable, rather than reaching for an estimate it doesn't trust:
+        </p>
+        <pre><code>if can_y + 0.04 < 0.4:
+    airport.plan_and_execute("pickup_can", detected_goal=float(can_y))
+    airport.plan_and_execute("dropoff_can")</code></pre>
+      </section>
+
+      <section id="planning">
+        <h2><span class="num">§ 05</span> Motion Planning: Roadmap Construction &amp; Search</h2>
+        <p>
+          Planning happens in the arm's 6D joint space, over a probabilistic roadmap (PRM) built once and
+          cached to disk:
+        </p>
+        <ol>
+          <li><strong>Sampling:</strong> an <code>ArmRandomSampler</code> draws random joint configurations; each is checked for collision, and rejected samples are simply discarded. Batch size adapts automatically based on the observed collision-free rate, until 20,000 valid configurations are collected.</li>
+          <li><strong>Connection:</strong> every pair of configurations within a fixed connection radius (2.5) is linked as a candidate edge, weighted by a joint-space distance heuristic.</li>
+          <li><strong>Lazy collision-checking:</strong> candidate edges are only validated for collision after being proposed — an efficiency trick that avoids checking edges that would never be useful.</li>
+          <li><strong>Query time:</strong> for each pickup/dropoff, the arm's current joint configuration and the IK-solved goal configuration are inserted into the cached roadmap as temporary nodes, connected to any existing node within range, and A* searches the graph for the shortest collision-free path between them.</li>
+        </ol>
+      </section>
+
+      <section id="control">
+        <h2><span class="num">§ 06</span> Control: Joint-Space PID Trajectory Tracking</h2>
+        <p>
+          Once a path is found, <code>PIDController.execute()</code> walks it waypoint by waypoint:
+          consecutive roadmap configurations are interpolated at a 0.1 rad step size, and for each
+          intermediate reference the controller computes a proportional-integral-derivative velocity command
+          (<code>Kp=3.0, Ki=0.1, Kd=0.1</code>, running at 20 Hz), clamped to the arm's joint speed limits.
+          Each waypoint is considered "reached" once every joint is within 0.06 rad of its target, at which
+          point the controller advances to the next one — producing a smooth, continuously-corrected
+          trajectory rather than a single open-loop move.
+        </p>
+      </section>
+
+      <section id="scene">
+        <h2><span class="num">§ 07</span> Collision-Aware Scene Management</h2>
+        <p>
+          <code>Widowx250ArmPlanning</code> explicitly registers the tray, can, and wallet as MoveIt collision
+          objects as the task progresses — attaching each to the gripper once grasped and detaching it once
+          placed. The planner isn't reasoning about the arm's geometry alone; whatever it's currently holding
+          is treated as part of its own collision volume for the duration of the grasp.
+        </p>
+      </section>
+
+      <section id="rationale">
+        <h2><span class="num">§ 08</span> Design Rationale</h2>
+        <p>Three algorithmic choices anchor this pipeline. Each was picked over a more common alternative for a specific reason:</p>
+        <table>
+          <tr><th>Choice</th><th>Alternative considered</th><th>Why this choice</th></tr>
+          <tr>
+            <td><strong>Particle filter</strong> for object tracking</td>
+            <td>Kalman filter / raw centroid tracking</td>
+            <td>
+              A Kalman filter assumes unimodal, linear-Gaussian noise — but this system deliberately injects
+              noise on ~30% of detections, occasionally producing large, non-Gaussian jumps that would drag a
+              Kalman estimate off target. A particle filter's non-parametric representation absorbs these
+              outliers gracefully: bad detections simply get down-weighted against particles consistent with
+              the motion model, rather than corrupting a single point estimate. It also degrades gently when
+              detection briefly fails — particles keep propagating under the motion model instead of the
+              estimate freezing or diverging.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>PID control</strong> for trajectory tracking</td>
+            <td>Open-loop trajectory playback / full inverse-dynamics control</td>
+            <td>
+              Open-loop playback has no way to correct for small IK or roadmap inaccuracies, and inverse-dynamics
+              control requires an accurate mass/inertia model of the arm that wasn't available. PID needs
+              only joint-position feedback, making it robust to model uncertainty and fast to tune. The
+              integral term specifically corrects steady-state error from things like joint friction or
+              gravity sag that proportional control alone would leave uncorrected, while the derivative term
+              damps overshoot when moving briskly between waypoints.
+            </td>
+          </tr>
+          <tr>
+            <td><strong>A* over a cached PRM</strong> for motion planning</td>
+            <td>RRT (rapidly-exploring random tree)</td>
+            <td>
+              This task issues six separate planning queries in one run (three pickups, three dropoffs) against
+              the same static obstacles. An RRT would need to explore from scratch for every query, discarding
+              its search tree each time. Building the roadmap once and caching it to disk amortizes the
+              expensive sampling and collision-checking cost across all six queries — each subsequent
+              <code>plan_and_execute()</code> call only has to insert two new nodes and run a graph search. A*
+              over that fixed graph also guarantees the shortest available path for a given heuristic, rather
+              than RRT's "a" path with no such guarantee.
+            </td>
+          </tr>
+        </table>
+      </section>
+
+      <section id="results">
+        <h2><span class="num">§ 09</span> Results</h2>
+        <table>
+          <tr><th>Step</th><th>Outcome</th></tr>
+          <tr><td>Pickup Tray</td><td>✅ Successful grasp at fixed pose</td></tr>
+          <tr><td>Dropoff Tray</td><td>✅ Placed on table</td></tr>
+          <tr><td>Pickup Can</td><td>✅ Tracked via particle filter, grasped</td></tr>
+          <tr><td>Dropoff Can</td><td>✅ Placed in tray</td></tr>
+          <tr><td>Pickup Wallet</td><td>✅ Tracked via particle filter, grasped</td></tr>
+          <tr><td>Dropoff Wallet</td><td>✅ Placed in trash bin</td></tr>
+        </table>
+
+        <div class="fig-row">
+          <figure style="margin:0;">
+            <img src="img/pickup_tray.png" alt="RViz/Gazebo simulation screenshot of the WidowX 250 arm gripping the tray on the conveyor belt.">
+            <figcaption>Picking Up Tray</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/drop_tray.png" alt="RViz/Gazebo simulation screenshot of the arm placing the tray onto the table.">
+            <figcaption>Dropping Tray</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/pickup_can.png" alt="RViz/Gazebo simulation screenshot of the arm gripping the can after particle-filter detection.">
+            <figcaption>Picking Up Can</figcaption>
+          </figure>
+        </div>
+        <div class="fig-row">
+          <figure style="margin:0;">
+            <img src="img/drop_can.png" alt="RViz/Gazebo simulation screenshot of the arm placing the can into the tray on the table.">
+            <figcaption>Dropping Can</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/pickup_wallet.png" alt="RViz/Gazebo simulation screenshot of the arm gripping the wallet after particle-filter detection.">
+            <figcaption>Picking Up Wallet</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/drop_wallet.png" alt="RViz/Gazebo simulation screenshot of the arm dropping the wallet into the trash bin.">
+            <figcaption>Dropping Wallet</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="appendix">
+        <h2><span class="num">§ 10</span> Appendix</h2>
+        <p>Solo project — Cornell CS 4750, Fall 2025.</p>
+        <h3>References</h3>
+        <ul>
+          <li>Cornell CS 4750 course materials and starter code</li>
+          <li><a href="https://moveit.picknik.ai/" target="_blank" rel="noopener">MoveIt Motion Planning Framework</a></li>
+          <li><a href="https://docs.trossenrobotics.com/interbotix_xsarms_docs/" target="_blank" rel="noopener">Interbotix X-Series Arm SDK</a></li>
+          <li><a href="https://opencv.org/" target="_blank" rel="noopener">OpenCV</a></li>
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Solo project — Cornell CS 4750, Fall 2025.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="#appendix">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Software Design — Flappy Bird on RP2040 — Matthew Amorocho</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Software Design</h1>
+      <p class="dek">How gameplay logic, rendering, and I/O are partitioned across protothreads and both RP2040 cores — plus the asset pipeline and where AI tooling was (and wasn't) used.</p>
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html">Overview</a>
+        <a href="high-level-design.html">High-Level Design</a>
+        <a href="hardware.html">Hardware</a>
+        <a href="software.html" class="current">Software</a>
+        <a href="results.html">Results</a>
+        <a href="conclusions.html">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="doc-layout">
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#protothreads">Protothread Organization</a></li>
+        <li><a href="#anim">protothread_anim</a></li>
+        <li><a href="#input">protothread_play_mode</a></li>
+        <li><a href="#assets">Rendering &amp; Assets</a></li>
+        <li><a href="#audio-sw">Sound Effects &amp; Music</a></li>
+        <li><a href="#ai">Use of AI</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="protothreads">
+        <h2><span class="num">§ 01</span> Organizing Functionality Across Protothreads</h2>
+        <p>
+          The game uses protothreads to multitask across the RP2040's two cores. Timing-sensitive graphics output and
+          physics updates run on Core 0, while asynchronous input processing runs on Core 1. Audio synthesis runs
+          outside the protothread scheduler entirely, driven by a hardware timer interrupt and DMA.
+        </p>
+      </section>
+
+      <section id="anim">
+        <h2><span class="num">§ 02</span> <code>protothread_anim</code> — Animation, Physics &amp; Rendering</h2>
+        <p>
+          This protothread runs on Core 0, once per video frame (~33&nbsp;ms), and is responsible for animation,
+          physics updates, collision detection, scoring, and VGA rendering — structured as a sequential set of stages
+          that execute once per frame.
+        </p>
+
+        <h3>Game State Representation</h3>
+        <p>The bird's motion and orientation are represented with a small set of fixed-point (<code>fix15</code>) variables:</p>
+        <ul>
+          <li><code>bird_y</code> — vertical position (lower values are higher on screen)</li>
+          <li><code>bird_x</code> — horizontal position, held constant to simplify calculations</li>
+          <li><code>bird_vy</code> — vertical velocity</li>
+          <li><code>bird_angle_deg</code> — rotation angle, in degrees</li>
+        </ul>
+        <p>
+          Pipe state is stored in arrays, with each index representing a vertical pipe pair. Each pair's y-position is
+          stored in <code>pipet_y[i]</code> and <code>pipeb_y[i]</code> (top and bottom), while boolean arrays like
+          <code>pipe_scored[i]</code> and <code>pipe_just_reset[i]</code> track scoring state and keep pipes scrolling
+          on and off screen without visual artifacts.
+        </p>
+
+        <h3>Finite State Machine</h3>
+        <p>
+          Each frame, gravity increments <code>bird_vy</code> by a fixed-point constant, then integrates it into
+          <code>bird_y</code>. A detected flap input immediately sets <code>bird_vy</code> to a fixed negative value,
+          producing an upward impulse that overrides gravity for that frame. Gameplay itself is modeled as a three-state FSM:
+        </p>
+
+        <details class="disclosure">
+          <summary>STATE_START</summary>
+          <div class="disclosure-body">
+            The initial state after launch or reset. Bird and pipe positions are set, and physics updates are
+            suppressed. <code>draw_start_screen()</code> prompts the player to select a gameplay mode. On the first
+            input trigger, the code proceeds to <code>STATE_FALL</code>.
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary>STATE_FALL</summary>
+          <div class="disclosure-body">
+            The active playing state — gravity and flap impulses are applied to the bird, and pipes scroll at a
+            constant <code>PIPE_SPEED</code>. Each frame calls <code>update_pipes()</code>, <code>update()</code>, and
+            <code>update_bird_angle()</code>; animations render and the score updates. A collision with a pipe or
+            screen boundary transitions to <code>STATE_END</code>.
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary>STATE_END</summary>
+          <div class="disclosure-body">
+            Updates halt while <code>draw_end_screen()</code> displays a "GAME OVER" message with the final score and
+            high score. The code transitions back to <code>STATE_START</code>.
+          </div>
+        </details>
+
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/state_fsm.png" alt="Finite state machine diagram showing transitions between STATE_START, STATE_FALL, and STATE_END.">
+          <figcaption>Gameplay finite state machine</figcaption>
+        </figure>
+
+        <h3>Initialization</h3>
+        <p>
+          At game start, pipe state resets via <code>init_all_pipes</code>, which calls <code>init_pipe_pair(pipe_index)</code>
+          for each pipe pair, spacing them evenly across the screen. Inside <code>init_pipe_pair</code>, the gap's
+          vertical position is chosen with a bounded random number based on <code>SCREEN_HEIGHT</code> and
+          <code>PIPE_GAP_HEIGHT</code>, ensuring the whole gap always stays within screen limits.
+        </p>
+
+        <h3>Nearest-Pipe Selection &amp; Collision Detection</h3>
+        <p>
+          To reduce collision-detection cost, the code doesn't test the bird against every on-screen pipe. Instead, it
+          scans the <code>pipe_x[]</code> array to find the nearest pipe pair whose right edge is at or beyond the
+          bird's fixed x-position — since the bird can only interact with one pipe pair at a time, this significantly
+          cuts unnecessary comparisons.
+        </p>
+        <p>
+          Collision detection uses axis-aligned bounding-box overlap tests: the bird's bounds come from
+          <code>bird_y</code>, <code>bird_x</code>, and its width/height constants; the pipe's bounds come from
+          <code>pipe_x[i]</code>, <code>PIPE_WIDTH</code>, and the gap's position/height. A collision fires when
+          horizontal overlap exists and the bird's vertical bounds lie outside the gap, with separate checks for the
+          top/bottom screen boundaries.
+        </p>
+
+        <h3>Scoring Logic</h3>
+        <p>
+          Scoring happens inside <code>update()</code> each frame, after pipe positions update but before rendering.
+          For each pipe pair, the code computes the pipe's right edge and compares it to the bird's x-position — if
+          the bird has passed and the pipe hasn't been counted yet (<code>pipe_scored[i] == false</code>), the score
+          increments and the flag is set to prevent double-counting. The high score updates if exceeded, and a point
+          sound effect plays via <code>sfx_play(SFX_POINT)</code>. On a hit, the current score is copied to
+          <code>last_score_on_death</code> so the end screen can show the final run's score independent of the next cycle.
+        </p>
+      </section>
+
+      <section id="input">
+        <h2><span class="num">§ 03</span> <code>protothread_play_mode</code> — Input Handling &amp; Mode FSM</h2>
+        <p>
+          Gameplay modes are navigated via a mode-switching button on GPIO&nbsp;15, which sets <code>mode_state</code>
+          to one of three modes:
+        </p>
+        <details class="disclosure">
+          <summary>Button Mode</summary>
+          <div class="disclosure-body">
+            <ul>
+              <li>Polls the digital arcade button (GPIO 13) every five increments of <code>arcade_counter</code>, giving ~5&nbsp;ms debounce intervals.</li>
+              <li>Debounces by comparing <code>arcade_prev</code> and <code>arcade_now</code> — a mismatch signals a completed press.</li>
+              <li>Triggers a flap by setting the bird's y-velocity to &minus;7 and starts a DMA transfer of the flap sound to the DAC.</li>
+            </ul>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary>Microphone Mode</summary>
+          <div class="disclosure-body">
+            <ul>
+              <li>Reads 12-bit ADC samples from the microphone on GPIO 26.</li>
+              <li>Maintains a rolling average as a baseline noise level.</li>
+              <li>Triggers a flap when the deviation exceeds <code>MIC_THRESHOLD</code> (3500).</li>
+            </ul>
+          </div>
+        </details>
+        <details class="disclosure">
+          <summary>IMU Mode</summary>
+          <div class="disclosure-body">
+            <ul>
+              <li>Processes IMU data every twenty increments of <code>imu_counter</code> (~20&nbsp;ms polling).</li>
+              <li>Uses y- and z-axis acceleration to approximate horizontal tilt, stored as a baseline for computing deviations.</li>
+              <li>Triggers a flap (and its sound effect) when <code>delta_tilt</code> exceeds <code>TILT_UP_THRESHOLD</code>.</li>
+            </ul>
+          </div>
+        </details>
+      </section>
+
+      <section id="assets">
+        <h2><span class="num">§ 04</span> Displaying &amp; Rendering Game Assets</h2>
+        <h3>Sprites</h3>
+        <p>
+          Visual assets live in <code>assets.h</code> as statically defined lookup tables optimized for fast decoding.
+          Each sprite is a fixed-size tile of 4-bit palette indices, mapping every pixel to one of 16 predefined VGA
+          colors — a compact representation that reduces memory usage while staying compatible with the VGA
+          framebuffer format and minimizing per-frame data processing.
+        </p>
+        <p>
+          Sprite artwork combined a hand-drawn pipe design with an online-sourced bird PNG. ChatGPT converted these
+          into their C representations — encoding pixel data and transparency masks into lookup tables — stored in
+          <code>assets.h</code>. Both bird and pipes are encoded as two 64-bit values per row (left/right halves of a
+          32-pixel-wide tile), with a parallel bitmask array handling transparency (1 = transparent, 0 = opaque).
+          During rendering, the code decodes each pixel's color and skips transparent pixels, avoiding unnecessary
+          writes to the VGA buffer.
+        </p>
+
+        <div class="callout warn">
+          <strong>Challenge:</strong> drawing sprites fast enough to avoid visual artifacts — lag, flickering, or
+          partial screen updates — was one of the harder problems, especially for the tall, continuously moving pipes
+          that require many rows to be redrawn every frame. Drawing every pixel individually proved too slow and
+          caused visible glitches.
+        </div>
+
+        <p>
+          <strong>Fix:</strong> pipes are assembled dynamically from reusable 32×16 tile components (<code>PIPE_BODY_TILE</code>
+          and <code>PIPE_CAP_TILE</code>) with fully opaque masks, rather than stored as full-height sprites. The
+          pipe's vertical length is built by repeatedly drawing the body tile, capped with a cap tile, with the
+          segment count calculated from the gap position.
+        </p>
+        <p>
+          A second issue appeared at the top of the screen, where top pipes occasionally glitched or appeared
+          partially drawn — caused by the VGA framebuffer being updated while the display actively scanned those
+          rows. The fix restructured rendering into two passes: the top 48 rows of all top pipes draw first, as early
+          as possible in the frame; the remainder of each pipe draws afterward. This ensures the upper pipe region is
+          fully rendered before the display reaches it, eliminating the glitch.
+        </p>
+        <p>
+          Combined with row-based memory copies (instead of per-pixel drawing) for pipe bodies, the final
+          implementation renders smoothly with no noticeable flicker or tearing, even with multiple moving pipe pairs
+          and a rotating bird sprite drawn every frame.
+        </p>
+
+        <div class="fig-row two">
+          <figure style="margin:0;">
+            <img src="img/pipe_sprite.png" alt="Hand-drawn pipe sprite, created in Pixilart.">
+            <figcaption>Pipe sprite, drawn in Pixilart</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/logo.png" alt="Flappy Bird sprite used for the player character." style="background:#1a1d22; padding: 20px;">
+            <figcaption>Bird sprite</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section id="audio-sw">
+        <h2><span class="num">§ 05</span> Sound Effects &amp; Background Music</h2>
+        <p>
+          Audio assets for scoring, flapping, and collisions are stored separately in <code>hit_sound.c</code>,
+          <code>point_sound.c</code>, and <code>flap_sound.c</code>, each holding raw waveform samples. An
+          AI-generated Python script converts standard 16-bit PCM <code>.wav</code> files into C header files with
+          preformatted samples ready for DAC playback. When a sound effect triggers — say, scoring or a collision —
+          the game logic in <code>flappy_bird.c</code> starts a DMA transfer that streams the sample data through the SPI interface.
+        </p>
+        <p>
+          Using DMA for sound effects offloads playback from the CPU, keeping graphics and physics responsive even
+          when multiple sounds trigger during gameplay. Sound effects are also prioritized — scoring and collision
+          cues can interrupt lower-priority sounds like flapping, so critical feedback is always heard.
+        </p>
+        <p>
+          Background music plays continuously, generated in real time by a timer interrupt and wavetable synthesis,
+          with notes changing at fixed intervals to loop a melody independent of the main game loop. It's
+          intentionally quieter than the sound effects, and since it's interrupt-driven, it never blocks rendering or input handling.
+        </p>
+      </section>
+
+      <section id="ai">
+        <h2><span class="num">§ 06</span> Use of AI</h2>
+        <p>
+          AI tools (ChatGPT) were used as a development assistant to speed up asset generation and reduce repetitive
+          work — first, converting hand-drawn and online-sourced sprite images into the C lookup tables and
+          transparency masks in <code>assets.h</code>, which made it far easier to iterate on pixel art without
+          manually encoding hundreds of hex values by hand. Second, generating a Python script that converts standard
+          16-bit PCM <code>.wav</code> files into DAC-usable C arrays, letting the team quickly try different
+          recordings while keeping the audio pipeline consistent with the SPI/DAC format.
+        </p>
+        <div class="callout ok">
+          AI was used for tooling and automation, not core game logic — the team designed and implemented the VGA
+          rendering pipeline, physics, collision/scoring logic, and cross-core concurrency itself, and validated all
+          AI-generated output by testing visual correctness on the VGA display and confirming audio played correctly
+          without interrupting gameplay.
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <a href="hardware.html"><span class="arrow-label">Previous</span>← Hardware Design</a>
+      <a href="results.html" class="next"><span class="arrow-label">Next</span>Results →</a>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

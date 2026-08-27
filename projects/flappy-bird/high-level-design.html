@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>High-Level Design — Flappy Bird on RP2040 — Matthew Amorocho</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+
+  <!-- MathJax for the kinematics / rotation derivations below -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>High-Level Design</h1>
+      <p class="dek">The mathematical models behind the bird's motion and rotation, background music synthesis, and how responsibilities are split across the system.</p>
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html">Overview</a>
+        <a href="high-level-design.html" class="current">High-Level Design</a>
+        <a href="hardware.html">Hardware</a>
+        <a href="software.html">Software</a>
+        <a href="results.html">Results</a>
+        <a href="conclusions.html">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="doc-layout">
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#motion">Simulating Motion</a></li>
+        <li><a href="#rotation">Sprite Rotation</a></li>
+        <li><a href="#dds">Direct Digital Synthesis</a></li>
+        <li><a href="#logical">Logical Structure</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="motion">
+        <h2><span class="num">§ 01</span> Discrete-Time Gravity &amp; Motion Simulation</h2>
+        <p>
+          Flappy only flies up and down along a fixed x-coordinate, and the obstacles scroll from right to left at a
+          constant velocity. This allows the game to use simple one-dimensional kinematic equations to model the
+          bird's vertical motion under constant gravity.
+        </p>
+        <p>In continuous time, vertical motion under gravity is described by:</p>
+        <div class="formula">\[ \frac{dv(t)}{dt} = g, \qquad \frac{dy(t)}{dt} = v(t) \]</div>
+        <p>where $g$ is gravitational acceleration, $v(t)$ is vertical velocity, and $y(t)$ is vertical position.</p>
+        <p>The system operates in discrete time, updating once per video frame, so the equations become:</p>
+        <div class="formula">\[ v[n+1] = v[n] + g \qquad\qquad y[n+1] = y[n] + v[n+1] \]</div>
+        <p>
+          In code, gravity is a fixed-point constant added to the bird's vertical velocity each frame, and a flap is
+          modeled as an instantaneous negative-velocity impulse.
+        </p>
+      </section>
+
+      <section id="rotation">
+        <h2><span class="num">§ 02</span> Sprite Rotation</h2>
+        <p>
+          To enhance realism, the bird sprite is rendered with a rotation that reflects its arched trajectory as it
+          flaps up and down. If the sprite's pixels are treated as points $(x, y)$ relative to its center, a rotation
+          by angle $\theta$ is given by the standard 2D rotation matrix:
+        </p>
+        <div class="formula">\[ \begin{bmatrix} x' \\ y' \end{bmatrix} = \begin{bmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{bmatrix} \begin{bmatrix} x \\ y \end{bmatrix} \]</div>
+        <p>or equivalently, $x' = x\cos\theta - y\sin\theta$ and $y' = x\sin\theta + y\cos\theta$.</p>
+        <p>
+          <code>sin&theta;</code> and <code>cos&theta;</code>, along with the degree-to-radian conversion, are computed
+          once per frame and stored as fixed-point values to avoid repeat calculation. <code>drawFlappyBirdSpriteRotated</code>
+          iterates through the sprite's pixels, decodes each pixel's color and transparency, finds its position vector
+          relative to the sprite's center, and applies the rotation above before drawing.
+        </p>
+        <p>To prevent abrupt changes in orientation, the rotation angle is updated with a smoothing filter ($\alpha = 0.15$):</p>
+        <div class="formula">\[ \theta_{n+1} = \theta_n + \alpha(\theta_{target} - \theta_n) \]</div>
+        <p>This logic, in <code>update_bird_angle</code>, gradually shifts the bird's rotation toward a target angle chosen from the sign and magnitude of $v_y$:</p>
+        <table>
+          <tr><th>Condition</th><th>Target angle</th></tr>
+          <tr><td>$v_y &lt; -2$ (ascending)</td><td>&minus;15°</td></tr>
+          <tr><td>$v_y &gt; 2$ (falling)</td><td>20°</td></tr>
+          <tr><td>$|v_y| \le 2$ (near neutral)</td><td>0°</td></tr>
+        </table>
+      </section>
+
+      <section id="dds">
+        <h2><span class="num">§ 03</span> Direct Digital Synthesis of Background Music</h2>
+        <p>
+          Background music is generated using direct digital synthesis (DDS), which uses a phase accumulator that
+          advances at a rate proportional to the frequency of the note being produced. An eight-note melody
+          (generated with ChatGPT) is stored as note frequencies in Hz.
+        </p>
+        <p>At each audio sample, the phase accumulator updates as:</p>
+        <div class="formula">\[ \Phi[n+1] = \Phi[n] + \Delta\Phi, \qquad \Delta\Phi = \frac{f}{f_s}\cdot 2^{32} \]</div>
+        <p>where $\Phi$ is the accumulator, $\Delta\Phi$ is the phase increment, $f$ is the target note frequency, and $f_s$ is the sampling frequency.</p>
+        <p>
+          The program precomputes phase increments for each note. The accumulator's value indexes into a periodic
+          waveform table built by <code>init_bgm_table()</code>, masked to an 8-bit phase range (0–255). Reading these
+          values inside an interrupt service routine ensures rapid, evenly spaced audio sample generation.
+        </p>
+        <p>
+          To fit a lo-fi background-track feel, the precomputed waveform ramps linearly from 0 up to 4095 (the DAC's
+          maximum) and back down to 0, producing a soft, smooth tone rather than a harsh square wave.
+        </p>
+      </section>
+
+      <section id="logical">
+        <h2><span class="num">§ 04</span> Logical Structure</h2>
+        <p>
+          The system supports three gameplay modes: a physical button, a microphone input for sound-triggered
+          flapping, and an IMU that lets the player control the bird by tilting a handheld remote. Once a mode is
+          selected, gameplay begins on the first detected input — whether that's a button press, a loud sound, or a
+          tilt of the remote. All peripheral inputs are processed in <code>protothread_input</code>.
+        </p>
+        <p>
+          The system is divided across both RP2040 cores. <strong>Core 0</strong> handles VGA graphics generation,
+          game state updates, physics, collision detection, and rendering. <strong>Core 1</strong> handles
+          asynchronous input from the microphone, IMU, and mode-selection buttons. This split lets the graphics
+          pipeline meet strict frame timing while still responding to real-world input.
+        </p>
+        <p>
+          VGA output is generated using PIO state machines and DMA transfers to stream pixel data with precise
+          timing. Audio is produced through an external SPI DAC — sound effects via DMA for low-latency playback, and
+          background music synthesized with DDS driven by a hardware timer interrupt.
+        </p>
+        <p>Together, these components form a tightly integrated embedded system demonstrating real-time graphics, audio, sensing, and control on a single microcontroller.</p>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <a href="index.html"><span class="arrow-label">Previous</span>← Overview</a>
+      <a href="hardware.html" class="next"><span class="arrow-label">Next</span>Hardware Design →</a>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

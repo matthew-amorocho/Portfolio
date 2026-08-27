@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Results — Flappy Bird on RP2040 — Matthew Amorocho</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Results</h1>
+      <p class="dek">Performance, timing, and usability outcomes from testing the finished system.</p>
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html">Overview</a>
+        <a href="high-level-design.html">High-Level Design</a>
+        <a href="hardware.html">Hardware</a>
+        <a href="software.html">Software</a>
+        <a href="results.html" class="current">Results</a>
+        <a href="conclusions.html">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="doc-layout">
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#performance">Performance &amp; Timing</a></li>
+        <li><a href="#usability">Usability</a></li>
+        <li><a href="#gallery">Gallery</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="performance">
+        <h2><span class="num">§ 01</span> Performance &amp; Timing</h2>
+        <p>
+          Many of the most important performance qualities of the system — responsiveness, smoothness, and usability
+          — are inherently qualitative and immediately apparent while playing. Overall, the game behaves as intended:
+          player inputs feel responsive, animation stays stable at a fixed frame rate, collisions and scoring are
+          consistent, and audio feedback is immediate and correct.
+        </p>
+        <p>
+          In terms of execution speed and interactivity, the game maintains a fixed frame period of 30&nbsp;FPS with
+          no observed hesitation or stalling. Pipe movement, bird physics, collision detection, and scoring all occur
+          smoothly, even while background music and sound-effect playback happen concurrently.
+        </p>
+        <p>
+          Concurrency is handled explicitly by design: animation and physics run on Core&nbsp;0, while gameplay input
+          (arcade button, microphone ADC sampling, and IMU tilt detection) runs on Core&nbsp;1 — preventing sensor
+          reads or button polling from ever blocking animation. Audio is handled separately from the main game
+          loop: background music synthesizes at a fixed 50&nbsp;kHz sample rate via timer interrupt, and sound
+          effects reach the DAC over DMA. As a result, simultaneous events like flapping, scoring, and collisions
+          don't interfere with visual performance.
+        </p>
+        <p>
+          Timing and accuracy were verified by observation: the VGA display was stable with no visible tearing or
+          sync issues, the bird's motion behaved consistently frame to frame, background music played at steady,
+          correct pitches, and sound effects played at the right times with consistent quality on every trigger.
+        </p>
+      </section>
+
+      <section id="usability">
+        <h2><span class="num">§ 02</span> Usability</h2>
+        <p>
+          The game is intuitive for both developers and new users. The start screen clearly displays the selected
+          control mode and lets users cycle between button, microphone, and IMU inputs without restarting the system.
+          The game-over screen shows the final score, high score, and a prompt to press the button to play again.
+          Visual feedback — the rotating bird sprite, scrolling pipes, and large score display — makes gameplay easy
+          to follow. Informal testing by teammates and peers confirmed all three control modes were playable.
+        </p>
+      </section>
+
+      <section id="gallery">
+        <h2><span class="num">§ 03</span> Gallery</h2>
+        <div class="fig-row">
+          <figure style="margin:0;">
+            <img src="img/start_screen.jpg" alt="Flappy Bird start screen on the VGA display, showing the selected control mode.">
+            <figcaption>Start Screen</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/gameplay_screen.jpg" alt="In-game screenshot showing the bird, scrolling pipes, and live score.">
+            <figcaption>Gameplay</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/game_over_screen.jpg" alt="Game-over screen showing the final score and high score.">
+            <figcaption>Game Over</figcaption>
+          </figure>
+        </div>
+        <figure class="fig-center" style="max-width: 480px;">
+          <img src="img/game_setup.jpg" alt="Full physical setup: RP2040 breadboard, VGA monitor, and the three control interfaces.">
+          <figcaption>Full game setup</figcaption>
+        </figure>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <a href="software.html"><span class="arrow-label">Previous</span>← Software Design</a>
+      <a href="conclusions.html" class="next"><span class="arrow-label">Next</span>Conclusions →</a>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

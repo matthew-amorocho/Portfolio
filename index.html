@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Matthew Amorocho — Systems &amp; Embedded Engineer</title>
+  <meta name="description" content="Portfolio of Matthew Amorocho — Cornell ECE graduate specializing in embedded systems, FPGA hardware/software co-design, and real-time firmware.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <link rel="stylesheet" href="assets/css/main.css">
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="#about">About</a>
+        <a href="#projects">Projects</a>
+        <a href="#experience">Experience</a>
+        <a href="#skills">Skills</a>
+        <a href="#contact">Contact</a>
+        <a href="assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ================================= HERO ================================= -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="eyebrow"><span class="pulse"></span> Open to Entry-Level Software / Systems / Firmware Roles</div>
+      <h1>Hello! I'm Matthew — I build systems where hardware and software have to meet <span class="accent">exactly</span> on time.</h1>
+      <p class="lede">
+        I'm a Systems &amp; Embedded / Firmware oriented Electrical and Computer Engineer, recently graduated from Cornell University.
+        I like working close to the metal — real-time firmware, FPGA hardware/software co-design, DSP, and the kind of
+        concurrency bugs that only show up once every ten thousand frames.
+      </p>
+      <div class="actions">
+        <a href="#projects" class="btn btn-primary">View Projects</a>
+        <a href="assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener" class="btn">Download Resume</a>
+        <a href="mailto:ma969@cornell.edu" class="btn">Get in Touch</a>
+      </div>
+      <div class="meta-strip">
+        <span><strong>B.S. ECE</strong> · Cornell University · May 2026</span>
+        <span><strong>Based in</strong> Miami, FL</span>
+        <span><strong>Languages</strong> C/C++, Verilog, Python, Java</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================= ABOUT ================================= -->
+  <section id="about" class="tight">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">01 — About</span>
+        <h2>Firmware, embedded systems, and the controls built on top.</h2>
+      </div>
+      <p style="max-width: 760px; color: var(--text-dim); font-size: 1.05rem;">
+        I'm a low-level systems engineer at heart — an Electrical and Computer Engineering graduate from
+        Cornell University, most drawn to firmware, embedded systems, and the robotics and controls work
+        built on top of them. I like being close to the metal: real-time firmware, sensor fusion, and
+        feedback control (PID, particle filters, Kalman filtering), where a bug is just as likely to be a
+        wiring mistake as a logic error. My project work spans a vision-guided robotic arm pipeline, a
+        PID-controlled 1D helicopter, an autonomous robot car, and FPGA/microcontroller game engines. I'm
+        particularly interested in applying this background in automotive, robotics, embedded systems, and
+        biomedical devices.
+      </p>
+    </div>
+  </section>
+
+  <!-- =============================== PROJECTS =============================== -->
+  <section id="projects">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">02 — Selected Projects</span>
+        <h2>Full write-ups, with hardware, software, and results.</h2>
+        <p>Each project below has a dedicated site documenting design decisions, tradeoffs, and what I'd do differently.</p>
+      </div>
+
+      <div class="project-grid">
+
+        <!-- Project 1: FPGA 3D Space Shooter -->
+        <article class="project-card">
+          <div class="card-index">01 / FPGA + Embedded</div>
+          <h3><a href="projects/space-shooter/index.html">FPGA 3D Space Shooter</a></h3>
+          <p class="dek">
+            A dual-domain hardware/software game engine on a DE1-SoC: the ARM HPS runs 3D physics and perspective
+            projection in C, while a custom Verilog rasterizer renders triangles entirely in hardware.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">~400 Mpx/s</span><span class="label">rasterizer throughput</span></div>
+            <div class="stat"><span class="num">60 fps</span><span class="label">stable, no tearing</span></div>
+            <div class="stat"><span class="num">4</span><span class="label">parallel raster cores</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">Verilog</span><span class="tag">C</span><span class="tag">DE1-SoC / Cyclone V</span><span class="tag">SDRAM</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Spring 2026 · Team of 3</span>
+            <a href="projects/space-shooter/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+        <!-- Project 2: Flappy Bird on RP2040 -->
+        <article class="project-card">
+          <div class="card-index">02 / Embedded Graphics</div>
+          <h3><a href="projects/flappy-bird/index.html">Real-Time Flappy Bird on RP2040</a></h3>
+          <p class="dek">
+            A bare-metal VGA game console on a Raspberry Pi Pico — PIO-driven video timing, DMA audio, fixed-point
+            physics, and three physical control schemes (button, mic, IMU) split across both cores.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">640×480</span><span class="label">VGA, software-generated</span></div>
+            <div class="stat"><span class="num">3</span><span class="label">input modes</span></div>
+            <div class="stat"><span class="num">2</span><span class="label">cores, protothreaded</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">C</span><span class="tag">RP2040</span><span class="tag">PIO / DMA</span><span class="tag">MPU6050</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Spring 2026 · Team of 3</span>
+            <a href="projects/flappy-bird/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+        <!-- Project 3: Guitar Effects Pedal -->
+        <article class="project-card">
+          <div class="card-index">03 / Embedded Audio DSP</div>
+          <h3><a href="projects/guitar-pedal/index.html">Real-Time Digital Guitar Effects Pedal</a></h3>
+          <p class="dek">
+            Ten real-time DSP effects — from a DC-blocking Clean stage to a full Schroeder reverb — running
+            in C on a Raspberry Pi 4 under a Preempt-RT kernel, controlled from a Python/Pygame touchscreen UI.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">10</span><span class="label">effects, glitch-free</span></div>
+            <div class="stat"><span class="num">~2.9 ms</span><span class="label">processing budget</span></div>
+            <div class="stat"><span class="num">0 frames</span><span class="label">added latency</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">C</span><span class="tag">Python</span><span class="tag">Raspberry Pi 4</span><span class="tag">Preempt-RT</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Spring 2026 · Team of 2</span>
+            <a href="projects/guitar-pedal/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+        <!-- Project 4: Robot Car -->
+        <article class="project-card">
+          <div class="card-index">04 / Robotics</div>
+          <h3><a href="projects/robot-car/index.html">Car Robotics on Raspberry Pi 4</a></h3>
+          <p class="dek">
+            An independent rear-wheel-drive robot car with PWM motor control, a dual-motor driver circuit,
+            a Pygame touchscreen UI with live motion history, and an autonomous driving sequence at boot.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">2</span><span class="label">independently driven motors</span></div>
+            <div class="stat"><span class="num">60 s</span><span class="label">autonomous demo cycle</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">Python</span><span class="tag">Raspberry Pi 4</span><span class="tag">PWM</span><span class="tag">Pygame</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Spring 2026 · Team of 2</span>
+            <a href="projects/robot-car/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+        <!-- Project 5: PID Helicopter -->
+        <article class="project-card">
+          <div class="card-index">05 / Controls</div>
+          <h3><a href="projects/pid-helicopter/index.html">PID Control of a 1D Helicopter</a></h3>
+          <p class="dek">
+            Closed-loop PID control of a ducted-fan lever-arm helicopter on an RP2040, with complementary-filter
+            angle sensing and a live VGA display for real-time gain tuning.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">−92° to +68°</span><span class="label">stable range</span></div>
+            <div class="stat"><span class="num">&lt;2.5 s</span><span class="label">worst-case settling time</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">C</span><span class="tag">RP2040</span><span class="tag">PID</span><span class="tag">Complementary Filter</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Spring 2026 · Team of 3</span>
+            <a href="projects/pid-helicopter/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+        <!-- Project 6: Arm Pick-and-Place -->
+        <article class="project-card">
+          <div class="card-index">06 / Robotics</div>
+          <h3><a href="projects/arm-pick-place/index.html">Autonomous Pick-and-Place with a WidowX 250 Arm</a></h3>
+          <p class="dek">
+            A vision-guided pick-and-place pipeline — OpenCV detection, particle-filter tracking, a
+            probabilistic roadmap searched with A*, MoveIt inverse kinematics, and closed-loop PID control.
+          </p>
+          <div class="stat-row">
+            <div class="stat"><span class="num">3</span><span class="label">objects tracked &amp; placed</span></div>
+            <div class="stat"><span class="num">20k</span><span class="label">roadmap vertices</span></div>
+            <div class="stat"><span class="num">600</span><span class="label">tracking particles</span></div>
+          </div>
+          <div class="tag-row" style="margin-bottom: 18px;">
+            <span class="tag">Python</span><span class="tag">ROS / MoveIt</span><span class="tag">OpenCV</span><span class="tag">A* / PRM</span>
+          </div>
+          <div class="card-footer">
+            <span class="text-dim mono" style="font-size: 12.5px;">Fall 2025 · Solo</span>
+            <a href="projects/arm-pick-place/index.html" class="view-link">Read the writeup <span class="arrow">→</span></a>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- =============================== EXPERIENCE =============================== -->
+  <section id="experience" class="tight">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">03 — Experience</span>
+        <h2>Product development, outside of coursework.</h2>
+      </div>
+
+      <div class="timeline-item">
+        <div class="role-row">
+          <h3>Product Development Member — <span class="org">Cornell Biomedical Device Project Team</span></h3>
+          <span class="period">2024 – 2026</span>
+        </div>
+        <ul>
+          <li>Developed 3+ biomedical devices end-to-end, spanning professional outreach, problem discovery, prototyping, circuit design, and functional testing.</li>
+          <li>Designed circuitry for <strong>InFlux</strong>, an implantable drug-rehabilitation device for extended-release naltrexone delivery to prevent opioid and alcohol relapse.</li>
+          <li>Led embedded and electrical development for <strong>PainGauge</strong>, a microcontroller-based system fusing heart rate, skin conductivity, and facial grimace inputs into a real-time nociception score.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================= SKILLS ================================= -->
+  <section id="skills">
+    <div class="wrap">
+      <div class="section-head">
+        <span class="kicker">04 — Skills</span>
+        <h2>Tools I reach for most.</h2>
+      </div>
+
+      <div class="skills-grid">
+        <div class="skill-group">
+          <h4>Languages</h4>
+          <div class="tag-row">
+            <span class="tag">C / C++</span><span class="tag">Verilog</span><span class="tag">Python</span><span class="tag">Java</span>
+          </div>
+        </div>
+        <div class="skill-group">
+          <h4>Systems &amp; Embedded</h4>
+          <div class="tag-row">
+            <span class="tag">Real-time systems</span><span class="tag">Bare-metal firmware</span><span class="tag">Interrupts / ISRs</span>
+            <span class="tag">SPI</span><span class="tag">I²C</span><span class="tag">UART</span><span class="tag">VGA</span><span class="tag">PS/2</span>
+            <span class="tag">Bluetooth</span><span class="tag">USB</span><span class="tag">PIO</span><span class="tag">DMA</span><span class="tag">ADC</span>
+          </div>
+        </div>
+        <div class="skill-group">
+          <h4>Platforms</h4>
+          <div class="tag-row">
+            <span class="tag">RP2040</span><span class="tag">ARM Cortex-M</span><span class="tag">DE1-SoC (Cyclone V FPGA)</span><span class="tag">Raspberry Pi</span>
+          </div>
+        </div>
+        <div class="skill-group">
+          <h4>Signal Processing &amp; ML</h4>
+          <div class="tag-row">
+            <span class="tag">IIR / FIR / biquad filters</span><span class="tag">FFT</span><span class="tag">PID / MPC</span>
+            <span class="tag">Kalman filters</span><span class="tag">Particle filters</span><span class="tag">Scikit-learn</span><span class="tag">PyTorch</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================================= CONTACT ================================= -->
+  <section id="contact" class="tight">
+    <div class="wrap">
+      <div class="contact-band">
+        <h2>Let's talk about a role.</h2>
+        <p>I'm currently looking for entry-level roles or paid career-development opportunities (internships, fellowships) in embedded software, systems, or low-level engineering. Happy to walk through any project in more depth.</p>
+        <div class="actions">
+          <a href="mailto:ma969@cornell.edu" class="btn btn-primary">ma969@cornell.edu</a>
+          <a href="https://linkedin.com/in/matthew-amorocho" target="_blank" rel="noopener" class="btn">LinkedIn ↗</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Built with plain HTML/CSS/JS, hosted on GitHub Pages.</p>
+      <div class="footer-links">
+        <a href="mailto:ma969@cornell.edu">Email</a>
+        <a href="https://linkedin.com/in/matthew-amorocho" target="_blank" rel="noopener">LinkedIn</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="assets/js/main.js"></script>
+</body>
+</html>

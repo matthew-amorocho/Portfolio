@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Conclusions — Flappy Bird on RP2040 — Matthew Amorocho</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Conclusions</h1>
+      <p class="dek">What worked, what we chose to skip, and where copyright considerations shaped scope.</p>
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html">Overview</a>
+        <a href="high-level-design.html">High-Level Design</a>
+        <a href="hardware.html">Hardware</a>
+        <a href="software.html">Software</a>
+        <a href="results.html">Results</a>
+        <a href="conclusions.html" class="current">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="doc-layout">
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#conclusions">Conclusions</a></li>
+        <li><a href="#copyright">Copyright Considerations</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="conclusions">
+        <h2><span class="num">§ 01</span> Conclusions</h2>
+        <p>
+          The final implementation met our original expectations. Every core feature from the project proposal was
+          successfully implemented — VGA graphics generation, real-time game physics, collision detection, scoring,
+          sound effects, background music, and three input modes (button, microphone, and IMU). The system performs
+          reliably in real time, with responsive controls, stable video output, and consistent audio feedback,
+          confirming that the design choices were well matched to the workload.
+        </p>
+        <p>
+          After the initial proposal, it was suggested that the game adopt a Cornell-themed visual design. We
+          considered this but ultimately chose not to pursue it, given the time constraints and the additional effort
+          required to design, draw, and optimize a full new sprite set. Given the timeline, we prioritized technical
+          completeness and performance over visual customization — this would be a natural extension with more time.
+        </p>
+        <p>
+          Future improvements could include difficulty-scaling modes (gradually increasing pipe speed, reducing the
+          gap size, or varying gravity as the score increases), letting the game stay accessible for new players while
+          becoming progressively more demanding. Additional modes — a fixed "easy" or "hard" setting, or a timed
+          survival challenge — could add replayability.
+        </p>
+        <p>
+          In conclusion, this project demonstrates a complete, well-integrated real-time embedded system combining
+          graphics, audio, sensor input, and game logic on a resource-constrained microcontroller — meeting all
+          proposed goals while thoughtfully addressing the performance challenges along the way.
+        </p>
+      </section>
+
+      <section id="copyright">
+        <h2><span class="num">§ 02</span> Copyright Considerations</h2>
+        <p>
+          Dong Nguyen first attempted to trademark <em>Flappy Bird</em>, but ownership and registration have been
+          disputed, with Gametech Holdings attempting a relaunch. For this reason, using the exact name "Flappy Bird"
+          alongside such close gameplay similarity could trigger trademark claims if this were ever launched as a
+          commercial product — this project exists purely as an educational, non-commercial portfolio piece.
+        </p>
+        <p>
+          The project builds on publicly available RP2040 VGA graphics libraries. Techniques like direct digital
+          synthesis and fixed-point arithmetic are adapted from models provided by Bruce Land and Hunter Adams on the
+          Cornell ECE 4760 website. All third-party code and references are cited in the <a href="appendix.html">References</a>.
+        </p>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <a href="results.html"><span class="arrow-label">Previous</span>← Results</a>
+      <a href="appendix.html" class="next"><span class="arrow-label">Next</span>References →</a>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FPGA 3D Space Shooter — Matthew Amorocho</title>
+  <meta name="description" content="A retro on-rails 3D shooter built from scratch on a DE1-SoC FPGA — hardware rasterization, SDRAM-streamed audio, and a Star-Fox-inspired combat loop at 320×240 @ 60 fps.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <script>
+    window.MathJax = {
+      tex: {
+        inlineMath: [['$', '$'], ['\\(', '\\)']],
+        displayMath: [['$$', '$$'], ['\\[', '\\]']]
+      },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+
+  <!-- Shared portfolio styles (site header / footer / nav) -->
+  <link rel="stylesheet" href="../../assets/css/main.css">
+
+  <style>
+    :root {
+      /* Retinted to match the shared portfolio palette (assets/css/main.css) */
+      --bg: #0b0d10;
+      --bg-elevated: #14171c;
+      --bg-soft: #14171c;
+      --border: #23272e;
+      --border-bright: #33383f;
+      --text: #d7dae0;
+      --text-dim: #8c93a0;
+      --text-bright: #f4f6f9;
+      --phosphor: #e8935a;
+      --phosphor-dim: #a86a3f;
+      --amber: #e0b25a;
+      --amber-dim: #a8873f;
+      --cyan: #6fa8dc;
+      --magenta: #c79bdc;
+      --code-bg: #0e1013;
+      --shadow: 0 4px 30px rgba(0,0,0,0.4);
+
+      --font-display: 'Manrope', sans-serif;
+      --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+      --font-body: 'Inter', sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; scroll-padding-top: 20px; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-body);
+      font-size: 17px;
+      line-height: 1.65;
+      min-height: 100vh;
+      background-image:
+        radial-gradient(ellipse at top, rgba(165,232,135,0.04) 0%, transparent 60%),
+        radial-gradient(ellipse at bottom, rgba(255,180,84,0.03) 0%, transparent 60%),
+        linear-gradient(rgba(255,255,255,0.012) 50%, transparent 50%);
+      background-size: 100% 100%, 100% 100%, 100% 4px;
+      background-attachment: fixed;
+    }
+
+    .hero {
+      border-bottom: 1px solid var(--border);
+      padding: 80px 32px 60px;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 80% 30%, rgba(165,232,135,0.08), transparent 50%),
+        radial-gradient(circle at 20% 70%, rgba(255,180,84,0.05), transparent 50%);
+      pointer-events: none;
+    }
+    .hero-inner { max-width: 1100px; margin: 0 auto; position: relative; }
+    .hero .meta {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--phosphor);
+      margin-bottom: 24px;
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }
+    .hero .meta .dot {
+      width: 6px; height: 6px;
+      background: var(--phosphor);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--phosphor);
+      animation: pulse 2s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+    .hero h1 {
+      font-family: var(--font-display);
+      font-size: clamp(2.5rem, 6vw, 4.5rem);
+      font-weight: 700;
+      line-height: 1.02;
+      color: var(--text-bright);
+      letter-spacing: -0.03em;
+      margin-bottom: 24px;
+    }
+    .hero h1 .accent { color: var(--phosphor); font-style: italic; }
+    .hero .subtitle {
+      font-family: var(--font-body);
+      font-size: 1.25rem;
+      color: var(--text-dim);
+      max-width: 720px;
+      font-style: italic;
+      margin-bottom: 32px;
+    }
+    .hero .authors { font-family: var(--font-mono); font-size: 13px; color: var(--text); letter-spacing: 0.05em; }
+    .hero .authors span { color: var(--text-dim); }
+
+    .layout {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 240px 1fr;
+      gap: 60px;
+      padding: 60px 32px 100px;
+    }
+
+    nav.toc {
+      position: sticky;
+      top: 32px;
+      height: fit-content;
+      max-height: calc(100vh - 64px);
+      overflow-y: auto;
+      padding-right: 16px;
+    }
+    nav.toc h4 {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--phosphor-dim);
+      margin-bottom: 16px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    nav.toc ol { list-style: none; counter-reset: section; }
+    nav.toc li { counter-increment: section; margin-bottom: 4px; }
+    nav.toc a {
+      display: block;
+      padding: 6px 0;
+      color: var(--text-dim);
+      text-decoration: none;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      transition: color 0.15s, padding-left 0.15s;
+      line-height: 1.5;
+    }
+    nav.toc a::before {
+      content: counter(section, decimal-leading-zero) " / ";
+      color: var(--border-bright);
+      margin-right: 6px;
+    }
+    nav.toc a:hover, nav.toc a.active { color: var(--phosphor); padding-left: 4px; }
+    nav.toc a:hover::before, nav.toc a.active::before { color: var(--phosphor); }
+
+    main { min-width: 0; }
+
+    section { margin-bottom: 80px; scroll-margin-top: 20px; }
+    section:last-child { margin-bottom: 0; }
+
+    h2 {
+      font-family: var(--font-display);
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: var(--text-bright);
+      letter-spacing: -0.02em;
+      margin-bottom: 8px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    h2::before {
+      content: attr(data-num);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      letter-spacing: 0.2em;
+      color: var(--phosphor);
+      display: block;
+      margin-bottom: 8px;
+      font-weight: 500;
+    }
+
+    h3 {
+      font-family: var(--font-display);
+      font-size: 1.4rem;
+      font-weight: 600;
+      color: var(--text-bright);
+      letter-spacing: -0.01em;
+      margin: 40px 0 16px;
+    }
+
+    h4 {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--amber);
+      margin: 32px 0 12px;
+    }
+
+    p {
+      margin-bottom: 16px;
+      color: var(--text);
+      text-align: justify;
+      hyphens: auto;
+      -webkit-hyphens: auto;
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.88em;
+      background: var(--code-bg);
+      color: var(--phosphor);
+      padding: 1px 6px;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+    }
+
+    a { color: var(--phosphor); }
+    a:hover { color: var(--amber); }
+
+    strong { color: var(--text-bright); font-weight: 600; }
+    em { color: var(--text-bright); }
+
+    ul, ol { margin: 0 0 20px 0; padding-left: 24px; }
+    li { margin-bottom: 6px; color: var(--text); }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin: 24px 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg-elevated);
+    }
+    table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 13px; }
+    th {
+      background: var(--bg-soft);
+      color: var(--phosphor);
+      padding: 12px 16px;
+      text-align: left;
+      font-weight: 500;
+      font-size: 11px;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border-bright);
+      white-space: nowrap;
+    }
+    td { padding: 12px 16px; border-bottom: 1px solid var(--border); color: var(--text); vertical-align: top; line-height: 1.55; }
+    td:first-child { color: var(--amber); font-weight: 500; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(165,232,135,0.025); }
+    table.compact td, table.compact th { padding: 8px 12px; font-size: 12px; }
+
+    .callout {
+      background: var(--bg-elevated);
+      border-left: 3px solid var(--phosphor);
+      padding: 18px 22px;
+      margin: 24px 0;
+      border-radius: 0 4px 4px 0;
+      font-family: var(--font-body);
+      color: var(--text-dim);
+      text-align: justify;
+      hyphens: auto;
+      -webkit-hyphens: auto;
+    }
+    .callout.amber { border-left-color: var(--amber); }
+    .callout.warn  { border-left-color: var(--magenta); }
+    .callout strong { color: var(--text-bright); }
+
+    mjx-container[jax="SVG"] { color: var(--text-bright) !important; }
+    mjx-container[display="true"] { margin: 20px 0 !important; padding: 12px 0; }
+    .math-block {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 16px 24px;
+      margin: 20px 0;
+      overflow-x: auto;
+    }
+
+    figure { margin: 32px 0; text-align: center; }
+    figure img {
+      max-width: 100%;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #f4f1e8;  /* warm cream wrapper for diagrams with light backgrounds */
+      padding: 8px;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+    }
+    figcaption {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-top: 14px;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+    figcaption .label {
+      color: var(--phosphor);
+      margin-right: 8px;
+    }
+    /* Side-by-side figures for the 3D models row */
+    .figure-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      margin: 32px 0;
+    }
+    .figure-row figure { margin: 0; }
+    .figure-row figure img {
+      width: 100%;
+      height: 220px;
+      object-fit: contain;
+      background: #f4f1e8;
+    }
+    @media (max-width: 700px) {
+      .figure-row { grid-template-columns: 1fr; }
+    }
+
+    .pipeline { display: flex; flex-direction: column; gap: 8px; margin: 24px 0; font-family: var(--font-mono); }
+    .pipeline-step {
+      display: grid;
+      grid-template-columns: 60px 200px 1fr;
+      gap: 16px;
+      padding: 12px 16px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--phosphor-dim);
+      border-radius: 0 4px 4px 0;
+      align-items: center;
+      font-size: 13px;
+    }
+    .pipeline-step .num { font-size: 11px; color: var(--phosphor); letter-spacing: 0.1em; }
+    .pipeline-step .fn { color: var(--amber); font-weight: 500; }
+    .pipeline-step .desc { color: var(--text-dim); font-family: var(--font-body); font-size: 14px; }
+
+    footer {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 40px 32px;
+      border-top: 1px solid var(--border);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-dim);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; gap: 32px; padding: 40px 24px 80px; }
+      nav.toc { position: static; max-height: none; padding-right: 0; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+      nav.toc ol { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+      .hero { padding: 56px 24px 44px; }
+      h2 { font-size: 1.7rem; }
+      h3 { font-size: 1.2rem; }
+      body { font-size: 16px; }
+      .pipeline-step { grid-template-columns: 50px 1fr; }
+      .pipeline-step .desc { grid-column: 1 / -1; }
+    }
+
+    @media print {
+      body { background: white; color: black; }
+      nav.toc { display: none; }
+      .layout { grid-template-columns: 1fr; }
+      .hero::before { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="meta">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+    </div>
+    <h1>FPGA <span class="accent">3D Space</span><br>Shooter</h1>
+    <p class="subtitle">A retro on-rails 3D shooter built from scratch on a DE1-SoC FPGA — hardware rasterization, SDRAM-streamed audio, and a Star-Fox-inspired space combat loop running at 320×240 @ 60 fps.</p>
+    <div class="authors">
+      <span>Authors:</span> Matthew Amorocho (ma969) · Sebastian Bachman (sjb345) · Bryan Leung (bwl47)
+    </div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <nav class="toc" aria-label="Table of contents">
+    <h4>Contents</h4>
+    <ol>
+      <li><a href="#introduction">Introduction</a></li>
+      <li><a href="#high-level">High Level Design</a></li>
+      <li><a href="#math">Background Math</a></li>
+      <li><a href="#tradeoffs">HW/SW Tradeoffs</a></li>
+      <li><a href="#ip">Patents &amp; IP</a></li>
+      <li><a href="#engine">Game Engine (HPS)</a></li>
+      <li><a href="#data">Core Data Structures</a></li>
+      <li><a href="#fpga">FPGA Hardware Design</a></li>
+      <li><a href="#tricky">Tricky Parts &amp; PIO Map</a></li>
+      <li><a href="#hardware">Hardware Details</a></li>
+      <li><a href="#failures">Things We Tried</a></li>
+      <li><a href="#ai">AI Usage</a></li>
+      <li><a href="#results">Results</a></li>
+      <li><a href="#safety">Safety</a></li>
+      <li><a href="#usability">Usability</a></li>
+      <li><a href="#conclusions">Conclusions</a></li>
+      <li><a href="#references">References</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <section id="introduction">
+      <h2 data-num="§ 01">Project Introduction</h2>
+
+      <p>This project is an exercise in game development from the ground up, built with the goal of understanding the graphics hardware that underlies real-time 3D games by implementing a simplified version of it ourselves on an FPGA. The result is a fully playable 3D space shooter loosely inspired by Star Fox — one of the first on-rails flying shooters and an early landmark in consumer 3D graphics — running at 320×240 resolution, 60 fps, and 8-bit color on a VGA display, with a soundtrack output to a speaker and player input from a PS/2 keyboard.</p>
+
+      <p>The system is split across two distinct domains that work in close coordination. The HPS runs the full game engine in C: it maintains all game state, simulates object behavior and physics, handles collision detection, and computes perspective-correct 3D projections each frame. At the start of every frame, it dispatches a list of triangle coordinates and their associated colors to the FPGA as rendering instructions. The FPGA receives these instructions and drives the full display pipeline — rasterizing the triangles into a framebuffer and streaming pixel data to the VGA output on the VGA's own timing. The FPGA also handles PS/2 keyboard input, forwarding the current key state to the HPS each frame, and independently streams audio from SDRAM to the speaker.</p>
+
+      <p>The synchronization between these two domains is worth noting. The entire system is ultimately clocked by the VGA's vsync pulse. This signal ripples through the display driver into the framebuffer swap logic, and a frame sync signal is forwarded over to the HPS to tell it when to begin the next frame's work. In this way the VGA timing is the heartbeat of the whole system — the HPS, the FPGA graphics pipeline, and the display are all ultimately dependent on it, tying the two domains together into a single coherent loop.</p>
+
+      <p>The game itself features two enemy types with distinct state-based behavior and attack patterns, a health system with pickups in the form of rings the player can fly through, and two defensive mechanics — a timed shield and a barrel roll — giving the player meaningful options beyond just shooting. The difficulty ramps continuously as waves grow larger over time, making the game an infinite runner that can run indefinitely and remains smooth and stable throughout.</p>
+
+      <p>Building this system gave us hands-on experience with the full graphics hardware stack: triangle rasterization, double-buffered framebuffers, VGA timing, SDRAM audio streaming, PS/2 input handling, and the design tradeoffs involved in splitting work efficiently across a CPU and programmable logic. Learning to reason about bottlenecks, timing constraints, and the handshake between the two domains was a great experience.</p>
+    </section>
+
+    <section id="high-level">
+      <h2 data-num="§ 02">High Level Design</h2>
+
+      <h3>System Partitioning</h3>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Domain</th><th>Housed On</th><th>Responsibilities</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Game Engine Logic</td>
+              <td>HPS (ARM Cortex-A9, ~800 MHz)</td>
+              <td>Simulates game physics in 3D, projection from camera space to the 2D screen, managing the triangle buffer, and decoding PS/2 signals.</td>
+            </tr>
+            <tr>
+              <td>Rendering &amp; User I/O</td>
+              <td>FPGA Fabric (100 MHz)</td>
+              <td>Triangle rasterization, managing the frame buffer, streaming audio from the SDRAM, PS/2 hardware management, generating the frame-sync.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Design Features and Approach</h3>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Design Feature</th><th>Approach</th><th>Reasoning</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>3D Transform &amp; Pre-FPGA Processing</td>
+              <td>Floating-point math handled on the ARM HPS</td>
+              <td>Our code simulates a world moving around a stationary camera. Each vertex in each game object is translated to a camera-central coordinate system, and using rotation matrices, inverse camera rotation is applied where the motion opposite to player motion is executed on the world's points. Perspective is given by projecting points to a 2D plane, scaled according to our screen's dimensions. Points simulated beyond the camera frame are discarded (and game objects deactivated). The engine reconstructs triangles and sorts them by depth, and sends triangles nearest the camera to the FPGA for rendering.</td>
+            </tr>
+            <tr>
+              <td>Triangle Rasterization</td>
+              <td>Hardware rasterizer on FPGA processing 4 pixels per cycle</td>
+              <td>At 60 fps, the CPU has about 16.7 ms per frame. Our design lets the FPGA test 4 pixels per clock cycle in parallel across all triangles, finishing the triangle list for most frames in under 10 ms while the HPS concurrently runs game logic.</td>
+            </tr>
+            <tr>
+              <td>Framebuffer Double Buffering</td>
+              <td>Two independent sets (one per buffer) of four M10K memory banks</td>
+              <td>By maintaining two framebuffers and swapping on the vsync signal, the rasterizer can write to the back buffer at full speed throughout the entire frame, while the VGA driver reads from the front buffer. This doubled our M10K use, but this fit within our available resources on the Cyclone V.</td>
+            </tr>
+            <tr>
+              <td>Audio Playback</td>
+              <td>PCM streaming from SDRAM through a custom <code>sdram_reader</code> module</td>
+              <td>Our background track is about 18 MB of 16-bit PCM at 44.1 kHz. Since this is too much for M10K, SDRAM holds the full background track which is loaded by the HPS at setup, and the <code>sdram_reader</code> issues one read per sample.</td>
+            </tr>
+            <tr>
+              <td>Collision Detection</td>
+              <td>Bounding boxes on HPS</td>
+              <td>Our code assesses collisions between player bullets and enemies, between enemy and swooper bullets and the player and player shield, and for the player ship flying through health rings. Each of these objects has an axis-aligned bounding box defined for it. Collisions involving the player have predefined offsets to help with detection realism when flying through rings. Our <code>point_in_box()</code> function determines if input points are within the specified collision regions, and can then trigger deductions or additions to player or enemy health.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>Per-Frame Update Loop</h3>
+
+      <figure>
+        <img src="img/main_software_loop.png" alt="Flowchart of the main software loop on the HPS, showing the eight per-frame functions and the wait-for-sync step that gates each iteration.">
+        <figcaption><span class="label">Fig 1</span>Main software loop on the HPS — each frame runs the same eight functions in sequence before blocking on the FPGA's frame_sync signal.</figcaption>
+      </figure>
+
+      <div class="pipeline">
+        <div class="pipeline-step"><span class="num">01</span><span class="fn">dispatch()</span><span class="desc">Sends the previous frame's triangle list to the FPGA and swaps the read/write buffers.</span></div>
+        <div class="pipeline-step"><span class="num">02</span><span class="fn">get_input()</span><span class="desc">Samples the PS/2 key-state PIO.</span></div>
+        <div class="pipeline-step"><span class="num">03</span><span class="fn">game_state_update()</span><span class="desc">Updates bars for shield cooldown and player health; pause and unpause.</span></div>
+        <div class="pipeline-step"><span class="num">04</span><span class="fn">level_scheduler_update()</span><span class="desc">Spawns rings, swoopers, and bullets. Certain elements become more likely to spawn as fewer elements are active.</span></div>
+        <div class="pipeline-step"><span class="num">05</span><span class="fn">object_update()</span><span class="desc">Per-tag behavior updates, including physics, enemy behavior, and animations.</span></div>
+        <div class="pipeline-step"><span class="num">06</span><span class="fn">vertice_update()</span><span class="desc">The rigid-body transform is applied to each object's vertices.</span></div>
+        <div class="pipeline-step"><span class="num">07</span><span class="fn">collision_detection_update()</span><span class="desc">Runs all tests for contact between game elements using bounded-box testing. Applies damage and other effects.</span></div>
+        <div class="pipeline-step"><span class="num">08</span><span class="fn">projection_and_reorder()</span><span class="desc">Camera transform, perspective projection, and depth sorting to prepare for the next <code>dispatch()</code>.</span></div>
+      </div>
+    </section>
+
+    <section id="math">
+      <h2 data-num="§ 03">Background Math</h2>
+      <p>Simulation, processing, and rendering all reduce to a sequence of linear algebra operations applied to every vertex each frame. The pipeline has five stages.</p>
+
+      <h3>Step 1 — Rigid Body Rotation</h3>
+      <p>Every game object stores its orientation as three Euler angles: $r_x$ (pitch), $r_y$ (yaw), and $r_z$ (roll). To orient a vertex $\mathbf{v} = (x, y, z)$ in world space, we apply three rotation matrices.</p>
+
+      <p><strong>Rotation about the X-axis</strong> — rotates Y and Z while keeping X unchanged:</p>
+      <div class="math-block">
+        $$\mathbf{R}_x(r_x) = \begin{pmatrix} 1 & 0 & 0 \\ 0 & \cos r_x & -\sin r_x \\ 0 & \sin r_x & \cos r_x \end{pmatrix}$$
+      </div>
+
+      <p><strong>Rotation about the Y-axis</strong> — rotates X and Z while keeping Y unchanged:</p>
+      <div class="math-block">
+        $$\mathbf{R}_y(r_y) = \begin{pmatrix} \cos r_y & 0 & \sin r_y \\ 0 & 1 & 0 \\ -\sin r_y & 0 & \cos r_y \end{pmatrix}$$
+      </div>
+
+      <p><strong>Rotation about the Z-axis</strong> — rotates X and Y while keeping Z unchanged:</p>
+      <div class="math-block">
+        $$\mathbf{R}_z(r_z) = \begin{pmatrix} \cos r_z & -\sin r_z & 0 \\ \sin r_z & \cos r_z & 0 \\ 0 & 0 & 1 \end{pmatrix}$$
+      </div>
+
+      <p>The three rotations are applied in order (X, Y, Z), and the object's world-space translation $\mathbf{t} = (t_x, t_y, t_z)$ is added after rotation. The complete transformation is:</p>
+      <div class="math-block">
+        $$\mathbf{v}_{\text{world}} = \mathbf{R}_z(r_z) \, \mathbf{R}_y(r_y) \, \mathbf{R}_x(r_x) \, \mathbf{v} + \mathbf{t}$$
+      </div>
+
+      <p>The code implements this through six expanded intermediate equations:</p>
+      <div class="math-block">
+        $$\begin{aligned}
+        x_1 &= x, & y_1 &= y\cos r_x - z\sin r_x, & z_1 &= y\sin r_x + z\cos r_x \\
+        x_2 &= x_1\cos r_y + z_1\sin r_y, & y_2 &= y_1, & z_2 &= -x_1\sin r_y + z_1\cos r_y \\
+        x_3 &= x_2\cos r_z - y_2\sin r_z, & y_3 &= x_2\sin r_z + y_2\cos r_z, & z_3 &= z_2
+        \end{aligned}$$
+      </div>
+
+      <h3>Step 2 — Camera Transform</h3>
+      <p>After objects are in world space, their vertices need to be expressed relative to the camera. The camera does not move; instead we move the world relative to the camera. To do this, we apply the transformation that reverses the positioning and orientation of the camera — its inverse. If the camera's rigid-body transformation consists of rotation $\mathbf{R}_\text{cam}$ and translation $\mathbf{c}$:</p>
+
+      <div class="math-block">
+        $$\mathbf{v}_\text{cam} = \mathbf{R}_\text{cam}^{-1}(\mathbf{v}_\text{world} - \mathbf{c})$$
+      </div>
+
+      <p>Since rotation matrices are orthogonal, the inverse rotation matrix is equal to its transpose. Another mathematical property of these orthogonal rotation matrices is that the matrix evaluated at a negated angle is the same as its transpose:</p>
+      <div class="math-block">
+        $$\mathbf{R}_\text{cam}^{-1}(\theta) = \mathbf{R}_\text{cam}^{\top}(\theta) = \mathbf{R}_\text{cam}(-\theta)$$
+      </div>
+
+      <p>The full camera-space vertex is therefore:</p>
+      <div class="math-block">
+        $$\mathbf{v}_\text{cam} = \mathbf{R}_x(-r_x^c) \, \mathbf{R}_y(-r_y^c) \, \mathbf{R}_z(-r_z^c) \, (\mathbf{v}_\text{world} - \mathbf{c})$$
+      </div>
+
+      <h3>Step 3 — Projecting to Introduce Perspective</h3>
+      <p>Next we project this 3D arrangement onto the 2D screen plane. Instead of dropping all depth, we scale X and Y inversely with depth. We also add constants to position the pixel beginning at the screen center:</p>
+
+      <div class="math-block">
+        $$x_\text{screen} = \frac{x_\text{cam}}{z_\text{cam}} \cdot f + \frac{W}{2}$$
+        $$y_\text{screen} = -\frac{y_\text{cam}}{z_\text{cam}} \cdot f + \frac{H}{2}$$
+      </div>
+
+      <p>Where $W = 320$ and $H = 240$ are pixel screen dimensions, and $f$ is a scale factor tuned to give the correct intensity of perspective stretching. From here, the transformed points nearest the camera — arranged as triangles — are exported to the FPGA for rendering.</p>
+
+      <h3>Step 4 — Rasterization (Triangle Filling)</h3>
+      <p>The FPGA rasterizer uses the signed edge function method, introduced in 1988 by Juan Pineda [12], to determine if a pixel is within the bounds of a triangle. For an edge from vertex $A$ to vertex $B$, the function evaluated at point $P$ is the 2D cross product of the edge direction vector and the vector from $A$ to $P$:</p>
+
+      <div class="math-block">
+        $$E(A, B, P) = (B_x - A_x)(P_y - A_y) - (B_y - A_y)(P_x - A_x)$$
+      </div>
+
+      <p>If $E > 0$, then $P$ lies to the left of the directed edge $A \to B$. We organize the points in clockwise order to form the triangles, so a point producing non-negative values for all three directed edges must lie within the triangle. The bounding boxes are axis-aligned, and our hardware iterates at multiple points across the triangle, testing four horizontally adjacent pixels at a time with four instances of <code>rasterization_core</code>.</p>
+    </section>
+
+    <section id="tradeoffs">
+      <h2 data-num="§ 04">Hardware / Software Tradeoffs</h2>
+
+      <p>We used the FPGA primarily to handle input and output, and computationally to draw frames for VGA output by rapidly drawing triangles to a framebuffer before outputting this to the VGA screen. The ability to control tight timing constraints, run many time domains in parallel, and do many computations in parallel allowed us to use the FPGA as an all-purpose driver for the project. The HPS was used to cover what the FPGA is not as good at.</p>
+
+      <p>We used the HPS to run the more complex, dynamic calculations. The HPS was responsible for controlling the game state, keeping track of all the game objects, handling how they change per frame and interact with each other and with inputs, and managing toggle states. The HPS was used to take vertices in world space and convert them into vertices in camera space before sending them to the FPGA to be drawn. The HPS is well suited to these less time-constrained but more complex and dynamic tasks — the runtime per frame and which functions need to be called can vary significantly depending on what is happening on screen. Some functions would also be too time-consuming to implement entirely as custom hardware on the FPGA. The HPS is a poor candidate for the simpler tasks of drawing pixels in buffers; the overhead of Linux, caches, and memory makes the HPS more variable and less precise than the FPGA for this role.</p>
+
+      <p>By splitting the work in this way, the HPS and FPGA are able to cover each other's weaknesses, leading to an efficient design.</p>
+    </section>
+
+    <section id="ip">
+      <h2 data-num="§ 05">Patents, Copyrights &amp; Trademarks</h2>
+
+      <p>Based on our research, none of the mathematical operations we used are patented — the edge-function rasterization method (Pineda, 1988) is well-established public-domain prior art. The PS/2 Verilog code we adapted is published openly in Jovan Vukić's GitHub repository [1] and is used here under educational fair-use terms. PS/2 itself originated as IBM's "Personal System/2" connector standard but is now a generic peripheral interface no longer actively enforced as a trademark by IBM.</p>
+
+      <p>Our game's 3D models — the player ship, enemy ships, swoopers, rings, and other geometry — are original geometric approximations inspired by general space-shooter aesthetics. No specific copyrighted designs were reproduced. The Altera IP cores used (<code>altera_avalon_mm_bridge</code>, <code>altera_avalon_pio</code>, and the Avalon audio bridge) are freely available for use in educational and academic projects under their respective Altera/Intel licenses.</p>
+    </section>
+
+    <section id="engine">
+      <h2 data-num="§ 06">Program / Hardware Design — Game Engine</h2>
+
+      <p>The HPS game engine follows a structure similar to standard game-engine workflows such as Unity: all work for a given frame is completed within a fixed time budget of 1/60th of a second, after which the system waits for the next frame sync before repeating. This ensures the game state and rendering pipeline advance in lockstep at a consistent rate.</p>
+
+      <p>The HPS is responsible for maintaining all game state and 3D geometry. Each game object's visual appearance is defined by a model: a list of vertices representing points in 3D space and an associated list of triangles, where each triangle references three vertices from that list and stores an 8-bit solid color. With enough triangles, arbitrary 3D shapes can be approximated. We kept all surfaces as flat solid colors and did not pursue texture mapping. These models, along with all other game state, are stored in a fixed-size array of <code>GameObject</code> structs — one slot per active entity in the world, covering the player, enemy ships, bullets, rings, and other objects.</p>
+
+      <p>We chose static memory allocation over dynamic allocation deliberately. For a game of this scope, the maximum number of simultaneously active objects is small and known in advance, so there is no need for the flexibility that dynamic allocation provides. More importantly, dynamic allocation on Linux introduces garbage collection and heap fragmentation concerns that are notoriously difficult to reason about in a timing-sensitive loop — a stray allocation or deallocation at the wrong moment could cause a frame to run long. By allocating everything statically upfront, we avoid this entirely. Static allocation also keeps all <code>GameObject</code> data contiguous in memory, which means the working set fits within a small number of memory pages and stays resident in cache across frames. For objects that are frequently created and destroyed — bullets and rings in particular — we use object pooling: a fixed ring of pre-allocated slots with a pointer that advances circularly, activating and deactivating slots as needed. This gives us the behavior of spawning and despawning objects with no memory allocation overhead whatsoever.</p>
+
+      <h3>Per-Frame Function Walkthrough</h3>
+
+      <h4>game_state_update()</h4>
+      <p>This function was originally designed to handle broader game state management including pause menus and level transitions, but in its current form it is dedicated to managing the player's shield system. When the player activates the shield via input, the function turns on the shield graphic — a visible mesh that renders around the player ship — and holds it active for a fixed uptime duration. During this window, enemy bullet collisions against the player are suppressed, effectively making the player invulnerable. The shield drains a dedicated shield bar over its uptime, and once it expires it enters a cooldown period during which it cannot be reactivated, giving the shield bar time to recharge. This gives the player a meaningful defensive tool with a clear cost and recovery cycle.</p>
+
+      <h4>level_scheduler_update()</h4>
+      <p>This function handles wave spawning, health ring spawning, and player bullet firing, all driven by a global frame counter that increments once per frame. The counter is a <code>uint32</code>, giving a range of $2^{32}$ frames — well beyond anything the game would reach in practice — so wraparound is not a concern. Measuring time in frames rather than wall-clock time keeps everything simple and deterministic.</p>
+
+      <p>Player bullet firing works on this principle. If enough frames have elapsed since the last shot, the function activates a previously inactive bullet object, positions it just in front of the player ship, and inherits the player's orientation to set its travel direction. The bullet then travels forward at constant velocity, despawning either when it travels far enough off screen or when it scores a hit on an enemy. Bullets are managed on a fixed circular array with enough slots that continuous fire never catches up to an unexpired bullet, so no slot is ever recycled prematurely.</p>
+
+      <p>Wave spawning follows the same frame-based timing. Every 5 to 10 seconds, the scheduler evaluates how many active enemies are currently on screen and compares this to the current target enemy count, which increases with each wave. Rather than clearing the screen and spawning a fresh wave, it simply tops up — if the target is 5 enemies and 2 are still alive, it spawns 3 more. This creates a naturally ramping difficulty curve where surviving enemies carry over and the player is never given a full reprieve between waves. Health rings are similarly spawned on a periodic schedule, giving the player opportunities to recover health by flying through them at the right moment.</p>
+
+      <h4>object_update()</h4>
+      <p>This function iterates through the full array of active <code>GameObject</code> slots and applies per-frame behavioral updates to each one based on its type tag. The update logic is type-specific: the player ship reads the current input state and converts it into velocity changes, while enemy ships run their own autonomous behavior, bullets maintain constant velocity, and so on.</p>
+
+      <p>The motion model is first-order: each frame, an object's velocity is applied directly to its position, and velocity itself either snaps to a target value or decays toward zero rather than accumulating through an explicit acceleration term. This keeps the motion feel responsive and predictable — the player ship reacts immediately to input rather than gradually building speed — while still allowing for smooth deceleration when input is released. Rotational velocities are handled the same way, with angular rates applied to the Euler angles each frame to produce spinning or rolling motion.</p>
+
+      <p>Beyond motion, this function is also responsible for updating per-object state that does not belong to the geometry pipeline. This includes lifetime counters for bullets and explosions, behavioral state transitions for enemy ships, and any flags or attributes that need to change frame to frame.</p>
+
+      <h4>vertice_update()</h4>
+      <p>This function applies the rigid body transformation described in the math section to every active game object. For each object, it takes the current world-space position and Euler rotation angles and applies the full rotation matrix sequence to produce the transformed vertex positions for that frame.</p>
+
+      <p>Each <code>GameObject</code> stores two separate sets of vertices for this purpose. The first is the idealized model — the object's vertices defined at position $(0, 0, 0)$ and rotation $(0, 0, 0)$, which never changes and serves as the canonical reference geometry for that object type. The second is the world-space vertex array, which is recomputed every frame by applying the current position and rotation transforms to the model vertices. Keeping these two sets separate means the model is never corrupted by accumulated floating-point error or incremental updates — each frame's world-space vertices are always computed fresh from the clean model.</p>
+
+      <h4>collision_detection_update()</h4>
+      <p>This function checks for collisions between all pairs of objects that can meaningfully interact with each other. Rather than using the full projected geometry for collision tests, which would be expensive, we use simple axis-aligned bounding boxes in world space. For each relevant pair, the function checks whether the x, y, and z coordinates of the two objects are close enough in all three axes simultaneously to constitute a collision.</p>
+
+      <p>The pairs tested are: player bullets against enemy ships, enemy bullets against the player, enemy bullets against the player's shield when it is active, and the player ship against health rings. When a collision is detected, the appropriate response is triggered: enemy ships and the player take damage and have their health decremented; bullets that score a hit are deactivated and returned to their pool; and if the player successfully flies through a health ring, the ring is consumed and the player's health is incremented. The shield intercepts enemy bullet collisions before they reach the player, so the ordering of these checks matters — shield collision is tested before player collision so that an active shield correctly absorbs hits that would otherwise deal damage.</p>
+
+      <h4>projection_and_reorder()</h4>
+      <p>This function is the final step on the HPS side before the frame's geometry is handed off to the FPGA. It proceeds in three stages: camera transform, projection and culling, and depth sorting.</p>
+
+      <p>First, the function iterates through all active objects and converts their world-space vertices into 3D camera space using the inverse camera transform described in the math section. Since the camera itself does not move, this is achieved by applying the opposite of the player's motion to the world.</p>
+
+      <p>With vertices now in camera space, each triangle is projected from 3D onto the 2D screen plane using the perspective projection equations from the math section. Before a triangle is written to the output array, it is checked against two culling conditions. The first is a bounds check — any triangle whose projected coordinates fall outside the screen boundary is discarded. The second is a degenerate triangle check: triangles whose projected area is close to zero are also discarded. Degenerate triangles arise when an object is nearly edge-on to the camera, and attempting to rasterize them causes numerical instability similar to a division by zero, producing visible visual artifacts.</p>
+
+      <p>Once all valid triangles have been written to the triangle array, the array is sorted by depth using a quicksort on each triangle's z coordinate in camera space, ordered from furthest to nearest. This back-to-front ordering implements the painter's algorithm on the HPS side, ensuring that when the FPGA rasterizes the triangles sequentially, closer objects are drawn on top of farther ones and the final image has correct depth layering.</p>
+    </section>
+
+    <section id="data">
+      <h2 data-num="§ 07">Core Data Structures</h2>
+
+      <p>Every entity in the game (player ship, enemies, bullets, etc.) is represented as an instance of <code>GameObject</code>. The struct contains the following fields:</p>
+
+      <div class="table-wrap">
+        <table class="compact">
+          <thead>
+            <tr><th>Field</th><th>Type</th><th>Purpose</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>x, y, z</td><td>float</td><td>World-space position</td></tr>
+            <tr><td>rx, ry, rz</td><td>float</td><td>Euler rotation angles (pitch, yaw, roll)</td></tr>
+            <tr><td>vx, vy, vz</td><td>float</td><td>World-space per-frame velocity</td></tr>
+            <tr><td>model_verts[48][3]</td><td>float</td><td>Coordinates of object vertices in local space</td></tr>
+            <tr><td>world_verts[48][3]</td><td>float</td><td>Same vertices after rotation and translation</td></tr>
+            <tr><td>vertex_count</td><td>uint8</td><td>Active count, maximum 48</td></tr>
+            <tr><td>triangles[48][3]</td><td>uint8</td><td>Array of triangle vertex indices</td></tr>
+            <tr><td>colors[48]</td><td>uint8</td><td>Per-triangle 8-bit color (RRRGGGBB)</td></tr>
+            <tr><td>triangle_count</td><td>uint8</td><td>Active triangle count, max 48</td></tr>
+            <tr><td>tag</td><td>uint8</td><td>The object type</td></tr>
+            <tr><td>health</td><td>int16</td><td>Hit points or lifetime counter</td></tr>
+            <tr><td>active</td><td>bool</td><td>Whether the slot is processed in the frame</td></tr>
+            <tr><td>update_position</td><td>bool</td><td>Skip transform if false (static objects)</td></tr>
+            <tr><td>extended_drawing_privileges</td><td>bool</td><td>Bypass off-screen erasure</td></tr>
+            <tr><td>has_fired</td><td>uint8</td><td>One-shot fire flag for swoopers</td></tr>
+            <tr><td>lifetime</td><td>uint16</td><td>Frame countdown until deactivation</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>GameObject Slot Organization</h3>
+
+      <p>Instead of dynamically allocating objects, we used a fixed slot system to store and process updates to our game objects in an organized way. For multiple objects of a single enumerated type — like bullets and rings — we use pointers for each that access the objects and insert new objects in a circular fashion that wraps around.</p>
+
+      <div class="table-wrap">
+        <table class="compact">
+          <thead>
+            <tr><th>Tag</th><th>Verts</th><th>Tris</th><th>Health</th><th>Slots</th><th>Count</th><th>Behavior</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>OBJ_PLAYER</td><td>11</td><td>13</td><td>20</td><td>0</td><td>1</td><td>WASD navigation, Q/E barrel roll</td></tr>
+            <tr><td>OBJ_ENEMY_SHIP</td><td>21</td><td>24</td><td>10</td><td>1–4</td><td>4</td><td>Three-state FSM: CHASE / ATTACK / WANDER</td></tr>
+            <tr><td>OBJ_ENEMY_SWOOPER</td><td>5</td><td>3</td><td>1</td><td>5–8</td><td>4</td><td>Approaches the player, fires once, and retreats</td></tr>
+            <tr><td>OBJ_BULLET_PLAYER</td><td>12</td><td>16</td><td>45</td><td>9–16</td><td>8</td><td>Constant velocity from player rotation; lifetime as health</td></tr>
+            <tr><td>OBJ_BULLET_ENEMY</td><td>6</td><td>8</td><td>120</td><td>17–24</td><td>8</td><td>Constant velocity; expires on timeout or out-of-bounds</td></tr>
+            <tr><td>OBJ_EXPLOSION</td><td>6</td><td>8</td><td>24</td><td>33</td><td>1</td><td>Spawned at a deactivated enemy or player; scales up over 24 frames</td></tr>
+            <tr><td>OBJ_SHIELD</td><td>6</td><td>4</td><td>N/A</td><td>34</td><td>1</td><td>Offset from the player; active only while shield_active = 1</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="figure-row">
+        <figure>
+          <img src="img/player_ship.png" alt="Three-quarter view of the player ship: a flat-shaded triangular fighter craft with two angled wings and a raised dorsal spine, rendered in grey-blue.">
+          <figcaption><span class="label">Fig 2a</span>Player ship — 11 vertices, 13 triangles</figcaption>
+        </figure>
+        <figure>
+          <img src="img/enemy_ship.png" alt="Three-quarter view of the enemy ship: a TIE-fighter-inspired design with a central cuboid cockpit flanked by two large triangular wing panels in red.">
+          <figcaption><span class="label">Fig 2b</span>Enemy ship — 21 vertices, 24 triangles</figcaption>
+        </figure>
+        <figure>
+          <img src="img/ring.png" alt="Front view of a collectible health ring: a hexagonal torus with six chunky segments shaded in soft blue-violet.">
+          <figcaption><span class="label">Fig 2c</span>Collectible ring — 24 vertices, 48 triangles</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="fpga">
+      <h2 data-num="§ 08">FPGA Hardware Design</h2>
+
+      <p>At the highest level, the FPGA has three main responsibilities: interpreting PS/2 keyboard input and forwarding it to the HPS, streaming audio from SDRAM to the speaker, and rendering the scene to the VGA monitor from a per-frame triangle list provided by the HPS. The keyboard and audio systems are covered first, as they are the simpler of the three.</p>
+
+      <h3>PS/2 Keyboard Input</h3>
+      <p>Our input system uses a PS/2 keyboard, an older peripheral standard that communicates over a dedicated hardware interface rather than USB. The keyboard transmits an 8-bit scancode for every key press and release event, making it a straightforward serial protocol that is well-suited to FPGA implementation.</p>
+
+      <p>We chose a keyboard over a mouse to keep all inputs binary — a key is either pressed or it isn't — which simplifies both the hardware interface and the game logic. Rather than writing a PS/2 driver from scratch, we adapted an open-source Verilog PS/2 driver [1], modifying it to output a 7-bit mask representing the state of the seven keys used in the game: W, A, S, D, Q, E, and Space. This set covers all movement, rolling, and shooting actions the player needs. The resulting key-state mask is forwarded to the HPS each frame via a PIO port.</p>
+
+      <figure>
+        <img src="img/input_system.png" alt="Block diagram of the input system: the PS/2 keyboard sends PS2_DAT to the ps2 module on the FPGA, which decodes scancodes into a 7-bit keys_out signal forwarded to the HPS.">
+        <figcaption><span class="label">Fig 3</span>Input system — the PS/2 module decodes scancodes into a 7-bit key-state mask and forwards it to the HPS.</figcaption>
+      </figure>
+
+      <h3>Audio Streaming</h3>
+      <p>The audio system works by storing the contents of a <code>.wav</code> file in SDRAM, which the FPGA continuously reads and streams to the speaker. On the HPS side, the system initializes by loading the <code>.wav</code> file from SD card storage and copying it into a designated region of SDRAM.</p>
+
+      <p>On the FPGA side, SDRAM is accessed through Altera's Memory Bridge IP. Since this interface exposes significant low-level complexity, we used Claude Opus to generate a custom SDRAM reader module that abstracts it into a simpler 5-signal interface, down from the 10 signals required to interact with the bridge directly. Since the SDRAM reader is a fairly standard Verilog module, this was a good candidate for AI-assisted generation, freeing us to focus on integrating the system rather than writing boilerplate hardware description code. From there, we wrote the glue logic to connect the SDRAM reader to the audio output, allowing samples to be pulled continuously from memory and streamed to the speaker without interruption.</p>
+
+      <p>This approach is well-suited to audio playback: the system requires one new sample every 1/48,000 seconds, a rate that both the FPGA and SDRAM comfortably exceed, leaving ample timing margin and ensuring clean, uninterrupted output.</p>
+
+      <figure>
+        <img src="img/audio_system.png" alt="Audio system block diagram. The HPS loads the WAV file from the SD card into SDRAM at startup. The sdram_reader module continuously fetches samples from SDRAM via a 5-signal handshake (audio_rd_addr, audio_rd_enable, audio_rd_data, audio_rd_ready, audio_rd_busy) and feeds them to the audio driver, which outputs Sound_Out to the audio jack.">
+        <figcaption><span class="label">Fig 4</span>Audio system — the HPS preloads SDRAM with the WAV file; the FPGA's sdram_reader streams samples through the audio driver to the speaker.</figcaption>
+      </figure>
+
+      <figure>
+        <img src="img/platform_designer_audio.png" alt="Screenshot of Intel Platform Designer showing the audio subsystem components: new_sdram_controller_0, Audio_Subsystem, Bus_master_audio, audio_and_video_config_0, mm_bridge_0, audio_addr_start, audio_addr_end, and audio_vol PIO blocks with their Avalon-MM and conduit connections.">
+        <figcaption><span class="label">Fig 5</span>Platform Designer view of the audio subsystem — SDRAM controller, audio CODEC config, and the three PIO ports that the HPS uses to start, stop, and adjust the audio stream.</figcaption>
+      </figure>
+
+      <h3>Triangle-to-VGA Output Pipeline</h3>
+      <p>The most complex independent system on the FPGA is the triangle-to-VGA output pipeline, which receives triangle data from the HPS each frame and renders it to the screen. The pipeline is composed of four modules.</p>
+
+      <figure>
+        <img src="img/pipeline_diagram.png" alt="Block diagram of the full HPS-to-VGA pipeline. The HPS sends Extra, v0, v1, v2, and frame_sync signals to the Instruction_FIFO, which forwards a start_computation_triangle signal along with tag, color, and packed vertex coordinates to the triangle_rasterizer. The rasterizer writes pixel addresses and colors to the framebuffers, which feed the vga_driver to output VGA timing. The diagram is labeled with three timing domains: HPS-Controlled, Rasterizer-Based, and VGA Display-Based.">
+        <figcaption><span class="label">Fig 6</span>Full triangle-to-VGA pipeline, showing the three decoupled timing stages and the signals crossing between modules.</figcaption>
+      </figure>
+
+      <figure>
+        <img src="img/platform_designer_graphics.png" alt="Screenshot of Intel Platform Designer showing the graphics subsystem: ARM_A9_HPS, vga_pio, m10k_pll, pll_0, pll_1, and the v0/v1/v2/triangle_info/ps2_input/frame_sync PIO blocks, with their Avalon-MM slave addresses and clock connections.">
+        <figcaption><span class="label">Fig 7</span>Platform Designer view of the graphics subsystem </figcaption>
+      </figure>
+
+      <p>The first module is the <strong>Instruction FIFO</strong>, which decouples the HPS's triangle-writing speed from the rasterizer's processing speed. Acting as a First-In, First-Out buffer, it accepts incoming triangles from the HPS at whatever rate they arrive, queues them, and dispatches them to the rasterizer one at a time — only advancing to the next triangle once the current one has been fully processed.</p>
+
+      <p>The second module is the <strong>Triangle Rasterizer</strong>. For each triangle, it begins by computing a bounding box — the smallest axis-aligned rectangle that fully contains the triangle. Any pixel outside this box cannot belong to the triangle, so the rasterizer only needs to test pixels within it. For each candidate pixel, it performs an inside-triangle test using the edge equations described in the math section. To improve throughput, four rasterizer units operate in parallel, together testing 4 pixels per clock cycle for a combined rate of roughly 400 megapixels per second. Triangles must be rendered back-to-front per the painter's algorithm to handle depth ordering correctly, which increases the total pixel coverage but ensures correct visual output.</p>
+
+      <p>Rendered pixels are written to a <strong>Framebuffer</strong>, which stores the full 320×240 screen at 8 bits per pixel. The framebuffer is divided into four banks of 80×240 pixels each, allowing all four rasterizers to write simultaneously without conflict — one write per bank per cycle. Since pixels are only written within triangle bounding boxes rather than in a fixed scan pattern, the rasterizer also supplies each pixel's address alongside its color value.</p>
+
+      <p>Finally, the <strong>VGA Driver</strong> reads from the completed framebuffer and outputs pixel data according to the VGA timing standard, driving the display at 60 Hz. This is the same driver provided by the class for Lab 2.</p>
+
+      <p>The full pipeline operates across three loosely coupled stages, all running on the same 100 MHz clock. The first stage spans the HPS-to-FIFO interface, which runs at whatever pace the HPS writes triangles. The FIFO acts as the boundary into the second stage: the FIFO-to-rasterizer interface, which runs as fast as the rasterizer can process, staying continuously busy as long as triangles are queued. The third stage is the framebuffer-to-VGA interface, which runs at the fixed rate required by the VGA timing standard. Together, these three decoupled stages allow the HPS to send triangle data at variable speed while the display always receives a correctly timed output signal.</p>
+
+      <h3>FIFO — Implementation Detail</h3>
+      <p>The Instruction FIFO stores incoming triangle data from the HPS at whatever rate it arrives, and dispatches triangles to the rasterizer one at a time as each rasterization completes. To do this correctly, it must be able to receive and dispatch triangles independently and concurrently. This is the core use case and strength of a FIFO structure: it bridges the gap between bursty data production on the HPS side and steady data consumption on the rasterizer side.</p>
+
+      <figure>
+        <img src="img/instfifo_diagram.png" alt="Instruction FIFO internal flowchart and memory layout. Each frame, the FIFO checks if frame_sync changed and resets if so. If a new tag is detected it increments the write pointer; if task_complete is asserted it increments the read pointer. Alongside the flowchart, five M10K memory blocks are shown — opcode_mem, v0_mem, v1_mem, v2_mem, and extra_mem — each indexed by independent read and write pointers.">
+        <figcaption><span class="label">Fig 8</span>Instruction FIFO — five parallel M10K memories indexed by independent read/write pointers, gated by the per-frame control flow on the left.</figcaption>
+      </figure>
+
+      <p>Our FIFO is constructed from five M10K memory blocks, each storing 256 entries of 32 bits. Four of these blocks store the core triangle data, mapping naturally to the triangle format where each vertex contributes 16 bits each for its x and y screen coordinates. The fifth M10K block stores supplementary data: the triangle's color and a tag field used to sequence triangles correctly and distinguish newly written entries from stale ones at the port. A final field, <code>opcode</code>, was included as a forward-looking design choice for planned features that were not completed within the project timeline.</p>
+
+      <p>The FIFO itself operates as a circular buffer with independent read and write pointers. Both pointers increment from 0 to 255 and wrap naturally using 8-bit integer overflow, which produces the circular behavior without any explicit modulo logic. Because the two pointers advance independently, the main hazard to manage is writing to an unread slot (buffer full) or reading from an unwritten slot (buffer empty). Both conditions are detectable and can be used to stall the respective operation.</p>
+
+      <p>That said, the surrounding hardware was not fully instrumented with valid/ready handshaking to handle these stall cases gracefully. Doing so would create a compounding problem: adding handshake logic to each surrounding module would require its own mini-FIFO on the HPS side to avoid overwriting data before it is consumed, which largely defeats the purpose of having a FIFO in the first place. The alternative — sending a valid signal back to the HPS before dispatching each triangle — would introduce significant slowdown by forcing the HPS to wait for acknowledgment on every write. In practice, if FIFO overflow or underflow became an issue, the simplest remedy would be to expand the buffer to 512 entries.</p>
+
+      <p>We did however implement basic guard behavior inside the FIFO itself, preventing any forbidden reads from empty slots or writes to full ones. This allowed us to attach a diagnostic flag to an onboard LED that would latch high if either condition was triggered. Running the game through various scenarios without the LED firing gave us confidence that the dispatch rate and buffer size were never bottlenecks in practice.</p>
+
+      <h3>Rasterizer — Implementation Detail</h3>
+      <p>The rasterizer receives triangle instructions from the FIFO and processes them one at a time. It uses a simple handshake with the FIFO: when it finishes a triangle it pulses a <code>done</code> signal, and when the FIFO has a new triangle ready it sends a <code>start</code> pulse to begin the next one.</p>
+
+      <p>For each triangle, the rasterizer first computes the axis-aligned bounding box and then iterates through every pixel within it using an x and y counter, scanning left to right and top to bottom. Since it processes 4 pixels per clock cycle, the x counter advances by 4 each cycle starting from the bounding box's minimum x. When x reaches the maximum, the y counter increments by one and x resets, moving to the next scanline. This continues until y reaches the bounding-box maximum, at which point the <code>done</code> signal is sent to the FIFO.</p>
+
+      <p>The inside-triangle test for each pixel is handled by a fully combinational Rasterization Core module, which runs the edge function calculations described in the math section against all three edges of the triangle. Notably, we use sub-pixel accuracy here: while the screen only requires about 10 bits to represent coordinates across its full range, we extend this by 6 additional fractional bits. This makes triangle edges render more smoothly even when the pixel positions themselves have not changed, noticeably reducing the jumping or snapping artifacts that appear without it.</p>
+
+      <p>Based on the output of the rasterization core, the rasterizer decides whether to write each of the 4 pixels in the current batch to the framebuffer. Pixels outside the triangle are simply skipped — nothing is written. Writing black for out-of-triangle pixels would cause black bounding rectangles to overwrite previously drawn geometry, corrupting the image. As a consequence, the framebuffer does not clear itself automatically between frames, so we instead draw two black triangles covering the entire screen at the start of each frame to reset it.</p>
+
+      <p>We intentionally limited the design to 4 rasterization cores to conserve DSP multipliers in case they were needed elsewhere, with the full rasterizer using only 24 of the 174 available multipliers on the Cyclone V. Even so, 4 cores at 100 MHz yields 400 million pixels per second — far more than the 4.6 million pixels per second needed to refresh the full 320×240 screen at 60 Hz. This gives us headroom to draw up to 86 full-screen triangles or around 344 quarter-screen triangles per frame before hitting the deadline. Since the vast majority of our triangles are smaller than a quarter of the screen, FIFO capacity would become a bottleneck well before rasterizer throughput ever did.</p>
+
+      <div class="callout amber">
+        <strong>For context:</strong> a modern 1440p/144Hz display requires roughly 530 million pixels per second — about 115× more than our 320×240/60Hz screen — and that is before accounting for overdraw from painter's algorithm or any per-pixel shading. This is why modern GPUs require thousands of shader cores running in parallel rather than just 4. For our target resolution and scene complexity, however, our design was completely sufficient.
+      </div>
+
+      <h3>Framebuffer — Implementation Detail</h3>
+      <p>The framebuffer module implements double buffering, maintaining two independent framebuffers — buffer 0 and buffer 1 — that alternate roles each frame. While one buffer is being read by the VGA driver and displayed, the rasterizer writes the next frame into the other. On the next vsync pulse, a <code>buffer_sel</code> register flips and the roles swap. This ensures the VGA driver always reads from a fully completed frame, and the rasterizer always writes to a buffer that does not need to preserve valid display output.</p>
+
+      <figure>
+        <img src="img/frame_buffer.png" alt="Framebuffer hardware diagram. Two independent buffers (fb_memory 0 and fb_memory 1), each composed of four banks of M10K memory, are shown. Each bank receives color, write_enable gated by buffer_sel, framebuffer_addr, and read_addr. The bank outputs feed into a mux selected by (next_x >> 1) % 4 within each buffer, and the two buffer outputs feed a final mux selected by buffer_sel to produce color_out.">
+        <figcaption><span class="label">Fig 9</span>Framebuffer module — two buffers of four M10K banks each, with bank-select and buffer-select muxes producing the final color output for the VGA driver.</figcaption>
+      </figure>
+
+      <p>Without double buffering, as seen in the single-buffered Lab 2 designs, the drawing process is visible in real time, producing artifacts like screen tearing and incorrect pixel values during updates. For a static application like a Mandelbrot viewer this is tolerable, though still undesirable. For a fast-paced video game it is unacceptable, and double buffering cleanly solves it.</p>
+
+      <p>A key design decision was to output at 320×240 rather than 640×480. The rasterizer throughput is not the limiting factor here — as shown in the previous section, scaling from 4 to 16 rasterization cores would be straightforward and would comfortably handle the fourfold increase in pixels. The real constraint is on-chip SRAM. Our Lab 2 designs already approached the M10K capacity limit using a single 640×480 framebuffer, and double buffering requires two framebuffers simultaneously. Using SDRAM as an alternative was considered but ruled out, as it would add significant complexity and interfere with the audio system. Dropping to 320×240 — which requires only one quarter of the pixels of 640×480 — fit comfortably within our M10K budget while still producing a visually clean output. We continue to use the 640×480 VGA timing driver, simply ignoring the least significant address bits to effectively halve the resolution in each dimension.</p>
+
+      <p>Each framebuffer is composed of four M10K memory banks, each holding 80×240 pixels. The banks are offset from one another so that together they cover all pixels on the screen, with each bank storing every fourth pixel. The outputs of all four banks are fed into a multiplexer that selects the correct bank based on the current pixel address modulo 4, routing data from whichever buffer is currently designated for display.</p>
+    </section>
+
+    <section id="tricky">
+      <h2 data-num="§ 09">Program Details, PIO Map &amp; Tricky Parts</h2>
+
+      <p>On the HPS side, our program was organized using structs, fields, and functions allowed in the C programming language. Because C is procedural, we did not use any object-oriented programming, but we still mimicked an OO style using organized structures around frequently used data.</p>
+
+      <h3>Memory-Mapped PIO Interface</h3>
+
+      <div class="table-wrap">
+        <table class="compact">
+          <thead>
+            <tr><th>Variable</th><th>Address Offset</th><th>Function</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>lw_pio_v0</td><td>+ 0x00</td><td>Triangle vertex 1: 16-bit x and 16-bit y packed as one 32-bit word</td></tr>
+            <tr><td>lw_pio_v1</td><td>+ 0x10</td><td>Triangle vertex 2: same packing as v0</td></tr>
+            <tr><td>lw_pio_v2</td><td>+ 0x20</td><td>Triangle vertex 3: same packing as v0</td></tr>
+            <tr><td>lw_pio_triangle_data</td><td>+ 0x30</td><td>8-bit tag (top byte) + 8-bit color (RRRGGGBB) identifying and shading the triangle</td></tr>
+            <tr><td>lw_pio_ps2</td><td>+ 0x40</td><td>7-bit key-state mask: bit positions for W, A, S, D, Q, E, Space</td></tr>
+            <tr><td>lw_pio_frame_sync</td><td>+ 0x50</td><td>8-bit frame counter incremented on each vsync — drives the HPS frame loop</td></tr>
+            <tr><td>lw_pio_audio_addr_start</td><td>+ 0x60</td><td>SDRAM start address for the current audio sample stream</td></tr>
+            <tr><td>lw_pio_audio_addr_end</td><td>+ 0x70</td><td>SDRAM end address; the FPGA loops back to start when reached</td></tr>
+            <tr><td>lw_pio_audio_vol</td><td>+ 0x80</td><td>Audio output volume</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <p>All addresses are offsets from <code>h2p_lw_virtual_base</code>, the lightweight Avalon bus base. Coordinates are sent as unsigned values because we only work with values where $\{x, y\} > 0$ on the VGA screen.</p>
+
+      <h3>Tricky Parts</h3>
+      <p>On the Verilog side, debugging became significantly harder as our top-level file grew past 3,000 lines. In hindsight we would have split the design across several <code>.v</code> files from the start. We also frequently underestimated how long Quartus compilation would take, which made last-minute changes painful — pushing more discipline around feature freezing earlier in the timeline would have helped.</p>
+
+      <p>On the HPS side we hit the same problem at around 2,000 lines of C in a single file. Splitting the code across multiple <code>.c</code> files with proper header organization, and using a Makefile to compile them all in one step, would have made iteration much faster than the manual <code>gcc</code> invocations we used during development.</p>
+    </section>
+
+    <section id="hardware">
+      <h2 data-num="§ 10">Hardware Details</h2>
+
+      <p>Required hardware materials:</p>
+      <ul>
+        <li>1× DE1-SoC FPGA (Altera/Intel)</li>
+        <li>1× VGA monitor capable of accepting a 640×480 signal</li>
+        <li>1× Standard VGA cable</li>
+        <li>1× AC adapter (EA1024Q2-120, 100–240 V AC input, 12 V / 2 A DC output)</li>
+        <li>1× USB-B to USB-A cable (board programming)</li>
+        <li>1× Micro-USB to USB-A cable (serial console)</li>
+        <li>1× Standard RJ-45 Ethernet cable</li>
+        <li>1× PS/2 keyboard with a 6-pin Mini-DIN male cable</li>
+        <li>1× Speaker with 3.5 mm audio input</li>
+        <li>1× MicroSD card with the DE1-SoC Linux image</li>
+      </ul>
+
+      <p>Once the materials are gathered, follow the DE1-SoC startup instructions at <a href="https://vanhunteradams.com/DE1/Lorenz/Getting_Started.html">vanhunteradams.com/DE1/Lorenz/Getting_Started</a> for an initial board bring-up. Insert the MicroSD card into the slot just below the Serial connector. Connect the PS/2 keyboard's 6-pin Mini-DIN to the silver PS/2 connector immediately right of the Audio jack. Press the red power button below the "Power" label to bring up the board, then proceed to the software configuration steps for programming Quartus output onto the FPGA and running the HPS code.</p>
+
+      <figure>
+        <img src="img/cable_setup.png" alt="Photograph of the DE1-SoC FPGA board on a desk with all cables connected and labeled: Power, Blaster, Panasonic, Audio, VGA, Ethernet, and Serial.">
+        <figcaption><span class="label">Fig 10</span>DE1-SoC board with all required peripherals connected, labeled by port.</figcaption>
+      </figure>
+    </section>
+
+    <section id="failures">
+      <h2 data-num="§ 11">Things We Tried That Did Not Work</h2>
+
+      <h3>8-Track Simultaneous Audio</h3>
+      <p>We designed and partially implemented a significantly more capable audio system, but ran out of time to debug and complete it. The current system simply streams a single audio track from SDRAM to the speakers at 48 kHz. Our intended system would support up to 8 simultaneous audio tracks with independent volume controls, triggered by the HPS in response to in-game events such as explosions, bullet fire, barrel rolls, and game over sequences.</p>
+
+      <p>The design was fully written in Verilog. Each of the 8 tracks was assigned its own FIFO, each capable of storing over 1,200 samples. An arbiter would service these FIFOs in a round-robin fashion, refilling them with burst reads from SDRAM whenever a FIFO's occupancy dropped below a threshold. The audio output stage would then multiply each track's samples by its assigned volume and sum all 8 together before sending to the speaker. HPS would trigger new tracks by sending a start signal, similar to how triangle instructions are dispatched to the rasterizer, though at a much lower rate.</p>
+
+      <p>This burst-based approach would have been a significant improvement over the current design, which must read from SDRAM continuously at 48 kHz. By pre-filling FIFOs in bursts, the SDRAM read module would be stressed far less and freed up for other uses. That said, the system was admittedly overengineered for the scope of the project. The full module exists in our codebase but could not be debugged in time, so we reverted to the simpler single-track system for the demonstration.</p>
+
+      <h3>Billboard Rasterizer</h3>
+      <p>Had time permitted, the next feature we would have implemented is a billboard rasterizer. Unlike triangle rasterization, which renders 3D geometry, a billboard rasterizer displays 2D sprites that always face the camera — explosion animations, enemy sprites, and UI elements. It reads image data from a memory source and renders it at an arbitrary position and scale on screen. This technique is used extensively in games like Star Fox, where it provides drawn character sprites and particle effects that complement the polygon-based geometry.</p>
+
+      <p>Sprites would have been small — typically 16×16 to 64×64 pixels — and stored either in SDRAM or M10K blocks. The infrastructure to support this already exists in our Verilog: the current design routes instructions through muxes that can direct work to one of three rasterizer types — the triangle rasterizer, a billboard rasterizer, and a text rasterizer. The mux also controls which rasterizer has write access to the framebuffer at any given time. Currently this is locked to the triangle rasterizer, as the billboard and text rasterizers were never built, but the scaffolding is in place.</p>
+
+      <h3>Ground Plane</h3>
+      <p>The codebase still contains artifacts from an earlier attempt at a scrolling ground plane system, intended to give the illusion of forward movement by continuously spawning large ground triangles and moving them toward the camera. The system was abandoned due to a fundamental conflict with how sub-pixel accuracy is handled in our rasterizer.</p>
+
+      <p>Because we use 6 fractional bits on top of the 10 bits needed to represent screen coordinates, the total coordinate range is limited to roughly 512 pixels in either direction from center before wrapping occurs. For most game objects this is fine — we cull anything that travels too far off screen. Ground planes, however, must be very large triangles so that their left and right edges are not visible when they spawn far away near the horizon. At the required size, their vertices exceed the coordinate range and wrap around, corrupting the image. This artifact can be seen briefly when health rings drift off screen, and we actively minimize it for other objects.</p>
+
+      <p>A more robust solution would involve clipping triangles against the screen boundary mathematically, but implementing this correctly would have required significant additional work, and we chose to prioritize core gameplay features instead. We embraced the space-void aesthetic as a natural fit for the game's theme rather than forcing a ground plane that the system was not well suited to render.</p>
+    </section>
+
+    <section id="ai">
+      <h2 data-num="§ 12">AI Usage</h2>
+
+      <p>Claude was used throughout the project both for writing code and for debugging, with debugging being where it provided the most value. Claude Opus in particular caught several critical bugs that had been difficult to track down:</p>
+
+      <div class="callout">
+        <strong>Object wrapping.</strong> Game objects were wrapping around to the opposite side of the screen rather than disappearing at the boundary. Claude identified the root cause as an incorrect boundary calculation in the rasterizer's screen-edge logic. Fixing this single issue resolved the wrapping behavior entirely.
+      </div>
+
+      <div class="callout">
+        <strong>Jagged, blocky lines.</strong> Lines that should have appeared smooth at 320×240 resolution were rendering in a staircase pattern of blocks and blobs, far worse than the resolution would suggest. Claude correctly identified that the fixed-point multiply block from Lab 2 was incompatible with this style of triangle rendering. It suggested that at 16×16 bit multiplies, using the standard Verilog multiply operator on an Intel FPGA would automatically infer the correct DSP block, rather than using the custom fixed-point module. This change made lines render significantly smoother — as smooth as one would reasonably expect at this resolution.
+      </div>
+
+      <div class="callout">
+        <strong>Platform Designer wiring.</strong> Claude Opus caught an incorrect wiring configuration between SDRAM components in Platform Designer that had resisted diagnosis for several hours. This alone likely saved us half a day of debugging time.
+      </div>
+
+      <p>Beyond debugging, Claude was used to generate helper functions in C, particularly for the 3D-to-2D projection math and other complex sections. It provided us with the models for some of our more complex game elements like the rings and enemy spacecraft, and helped to spruce up our website's appearance. It also generated the SDRAM reader module in Verilog. In general, Claude performed better on C than on Verilog, which aligned with our preference to write and experiment with the Verilog ourselves rather than delegating it.</p>
+
+      <p>That said, Claude has real limitations that are worth noting. It does not actually reason — it pattern-matches — and as a result it can get anchored to a particular line of thinking and miss straightforward bugs, or directly contradict itself within a single response. Treating it as a silver bullet and having it write large sections of code wholesale is a recipe for hard-to-debug problems, because the output will look plausible but subtly wrong in ways that compound quickly. Claude is best used in a targeted way: writing small, well-specified helper functions, helping think through design decisions, and serving as a first-pass debugging partner. It should not be expected to own any significant portion of the project on its own.</p>
+    </section>
+
+    <section id="results">
+      <h2 data-num="§ 13">Results of the Design</h2>
+
+      <p>The project was ambitious in scope, and we defined a clear minimum viable product early on: a player ship that could fly, shoot enemies, and feel smooth and responsive, running stably at 60 fps. The final design exceeded this bar. Beyond the minimum, we added two distinct enemy types, a barrel-roll mechanic, a shield system with its own cooldown and recharge cycle, and a full health and shield bar display — together making the game function as a proper infinite runner with escalating difficulty. Scope is always difficult to predict on a one-month timeline, and we pushed as far as we could; we are genuinely happy with where it landed.</p>
+
+      <p>One of the more practical advantages of a video game as a final project is that performance metrics are intuitive. There are no difficult numerical targets to hit — the most important indicators are visual ones: no screen tearing, no dropped or corrupted triangles, stable frame timing, and responsive controls. The system hit all of these. Double buffering eliminated tearing entirely, the rasterizer throughput gave us significant headroom over the 60 fps deadline, and the frame sync mechanism between the HPS and FPGA kept everything coordinated correctly throughout.</p>
+
+      <p>A significant factor in reaching a stable, feature-complete result was our test-driven development approach. Rather than building the full system and debugging it all at once, we made sure each component was working and stable before moving on to the next. This got us to a fully demo-able build by week 3, which we then continued to build features on top of with confidence.</p>
+
+      <p>Looking back, the project gave us exposure to nearly the entire hardware stack that underlies real-time 3D graphics — from matrix transforms and perspective projection on the CPU side, to rasterization, framebuffering, and VGA timing on the FPGA side. Going forward, it would be interesting to push further in either direction: deeper on the graphics side with texture mapping, more rasterization cores, and higher resolution output, or deeper on the game engine side with enough object complexity and physics that HPS timing and frame budget become real constraints to optimize against. Our design was built with extensibility in mind, and the foundation is solid for anyone who wanted to continue building on it.</p>
+    </section>
+
+    <section id="safety">
+      <h2 data-num="§ 14">Enforcing Safety in the Design</h2>
+      <p>Throughout our project, we kept all food and liquids well clear of our electronics and work surface to eliminate any risk of spills shorting components or damaging the FPGA board. Additionally, we worked on a grounded ESD mat to prevent electrostatic discharge from damaging the sensitive integrated circuits on the DE1-SoC, the PS/2 keyboard interface, or the connected peripherals. These two practices were sufficient to keep both ourselves and our equipment safe across the full development period.</p>
+    </section>
+
+    <section id="usability">
+      <h2 data-num="§ 15">Usability</h2>
+
+      <p>The project can be reproduced by anyone with access to the right hardware and our source files. On the software side, all that is needed is our Quartus project folder and the two associated C files. The Quartus project can be compiled and programmed onto the board, and the C files are compiled and run on the HPS through a standard SSH connection to the board.</p>
+
+      <p>For hardware, the required components are:</p>
+      <ul>
+        <li>A DE1-SoC FPGA board</li>
+        <li>A PS/2 keyboard</li>
+        <li>A speaker with a standard 3.5 mm audio input</li>
+        <li>A monitor capable of accepting a 640×480 VGA signal</li>
+      </ul>
+      <p>With these components and our source files, the project should be fully reproducible.</p>
+    </section>
+
+    <section id="conclusions">
+      <h2 data-num="§ 16">Conclusions</h2>
+
+      <p>Overall, our design met our expectations within a roughly 4-to-6 week timeline. The video game met our defined goals: a user-friendly spacecraft, multiple enemy spacecraft, limited health, shooting capability, 2D maneuverability, and well-designed shapes that could be reused in future projects. In terms of what we might have done differently, we would have liked to scope the complexities of certain stretch features earlier — particularly the items in the "Things We Tried" section — and would have benefited from splitting our HPS and Verilog source across multiple files from the beginning rather than letting each grow into thousand-line monoliths.</p>
+
+      <p>The design conforms to the relevant industry standards in its domain: VGA 640×480 @ 60 Hz timing, the PS/2 keyboard serial protocol, and the RIFF/WAV audio container format. All of these were implemented to spec on the FPGA side.</p>
+
+      <p>In terms of intellectual property, our project made use of Vukić's GitHub repository for the PS/2 driver and Altera IP cores for the SDRAM bridge and audio output. These resources are freely available for use under educational terms. We also used a music track from the YouTube channel "John Joy Tay" for the audio [13]. The rest of our work — the rasterizer, FIFO, framebuffer, <code>sdram_reader</code>, and the entire game engine — is original and could be open-sourced if we chose.</p>
+    </section>
+
+    <section id="references">
+      <h2 data-num="§ 17">References</h2>
+
+      <ol>
+        <li><a href="https://github.com/jovan-vukic/ps2-keyboard-interface/tree/main/src">github.com/jovan-vukic/ps2-keyboard-interface</a></li>
+        <li><a href="https://vanhunteradams.com/DE1/Lorenz/Lorenz.html">vanhunteradams.com/DE1/Lorenz/Lorenz</a></li>
+        <li><a href="https://vanhunteradams.com/DE1/Mandelbrot/Mandelbrot.html">vanhunteradams.com/DE1/Mandelbrot/Mandelbrot</a></li>
+        <li><a href="https://vanhunteradams.com/DE1/Final_Project/Final_Project.html">vanhunteradams.com/DE1/Final_Project</a></li>
+        <li><a href="https://vanhunteradams.com/DE1/Lorenz/Getting_Started.html">vanhunteradams.com/DE1/Lorenz/Getting_Started</a></li>
+        <li><a href="https://www.terasic.com.tw/cgi-bin/page/archive.pl?Language=English&CategoryNo=53&No=83&PartNo=6">Terasic — DE1-SoC product page</a></li>
+        <li><a href="https://www.walmart.com/ip/onn-22-FHD-1920-x-1080p-60hz-Office-Monitor-with-4-8-ft-HDMI-Cable-Black/971375923">Walmart — VGA monitor reference</a></li>
+        <li><a href="https://www.dell.com/en-us/shop/cty/pdp/spd/dell-pro-qct1250-desktop">Dell Pro QCT1250 desktop</a></li>
+        <li><a href="https://www.dell.com/en-us/shop/cty/pdp/spd/dell-pro-qc24251-aio">Dell Pro QC24251 AIO</a></li>
+        <li>Altera IP cores: <code>altera_avalon_mm_bridge</code> (memory-mapped bridge for SDRAM access), <code>altera_avalon_pio</code> (PIO bridge for FPGA-HPS data transfer), <code>altera_up_avalon_audio_and_video_config</code> and <code>altera_up_external_bus_to_avalon_bridge</code> (audio output to speakers)</li>
+        <li><a href="https://www.youtube.com/watch?v=N8vQFn4QhH0">Demo video (YouTube, private — contact authors for access)</a></li>
+        <li><a href="https://www.cs.drexel.edu/~deb39/Classes/Papers/comp175-06-pineda.pdf">Pineda, J. "A Parallel Algorithm for Polygon Rasterization" (1988)</a></li>
+        <li><a href="https://www.youtube.com/watch?v=s-LmyAInflo">Audio track — "John Joy Tay" YouTube channel</a></li>
+      </ol>
+    </section>
+
+  </main>
+</div>
+
+<footer>
+  <span>FPGA 3D Space Shooter · ECE 5760 · Spring 2026</span>
+  <span>Amorocho · Bachman · Leung</span>
+</footer>
+
+<!-- Shared site footer, consistent with the rest of the portfolio -->
+<footer class="site-footer">
+  <div class="wrap">
+    <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Sebastian Bachman &amp; Bryan Leung — Cornell ECE 5760.</p>
+    <div class="footer-links">
+      <a href="../../index.html">Portfolio Home</a>
+      <a href="#references">References</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+  const sections = document.querySelectorAll('main section[id]');
+  const links = document.querySelectorAll('nav.toc a');
+
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        const id = entry.target.id;
+        links.forEach(link => {
+          link.classList.toggle('active', link.getAttribute('href') === '#' + id);
+        });
+      }
+    });
+  }, { rootMargin: '-20% 0px -70% 0px', threshold: 0 });
+
+  sections.forEach(section => observer.observe(section));
+</script>
+
+<!-- Shared portfolio behavior (mobile nav toggle) -->
+<script src="../../assets/js/main.js"></script>
+
+</body>
+</html>

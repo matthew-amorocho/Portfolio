@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Car Robotics on Raspberry Pi 4 — Matthew Amorocho</title>
+  <meta name="description" content="An independent rear-wheel-drive robot car built on a Raspberry Pi 4 — PWM motor control, a Pygame touchscreen UI with motion history, and an autonomous pre-programmed driving sequence.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ============================== DOC HERO ============================== -->
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Car Robotics on Raspberry Pi 4</h1>
+      <p class="dek">
+        An independent rear-wheel-drive robot car built from the ground up on a Raspberry Pi 4 — PWM motor
+        control, a dual-motor driver circuit, a Pygame touchscreen UI with live motion history, and an
+        autonomous pre-programmed driving sequence launched at boot.
+      </p>
+      <div class="tag-row">
+        <span class="tag">Python</span><span class="tag">Raspberry Pi 4</span><span class="tag">RPi.GPIO</span>
+        <span class="tag">PWM</span><span class="tag">Pygame / PiTFT</span><span class="tag">TB6612FNG Motor Driver</span>
+      </div>
+      <p class="authors">Team: Matthew Amorocho, Sebastian Bachman · Cornell ECE 5725, Spring 2026</p>
+    </div>
+  </div>
+
+  <!-- ============================== DOC LAYOUT ============================== -->
+  <div class="doc-layout">
+
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#introduction">Introduction</a></li>
+        <li><a href="#pwm">PWM Fundamentals</a></li>
+        <li><a href="#single-motor">Single-Motor Control</a></li>
+        <li><a href="#two-motor">Two-Motor Control</a></li>
+        <li><a href="#ui">Touchscreen UI &amp; History</a></li>
+        <li><a href="#autonomous">Autonomous Sequence</a></li>
+        <li><a href="#construction">Physical Construction</a></li>
+        <li><a href="#issues">Issues &amp; Bugs</a></li>
+        <li><a href="#conclusion">Conclusion</a></li>
+        <li><a href="#appendix">Appendix</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="introduction">
+        <h2><span class="num">§ 01</span> Introduction</h2>
+        <p>
+          This project centered on building a functional robot car on a Raspberry Pi 4, with independent
+          rear-wheel drive and a program capable of running a pre-programmed sequence of movements. We
+          built it over two weeks in a series of incremental steps, with a deliberate focus on organized
+          debugging and reusable code. Week one covered the circuit itself — establishing PWM control of an
+          LED, then a DC motor, and writing code to coordinate the motors into basic vehicular motion. Week
+          two shifted to the physical chassis, a touchscreen interface showing motion history for both
+          motors, and integrating the chassis and circuit into a finished product.
+        </p>
+      </section>
+
+      <section id="pwm">
+        <h2><span class="num">§ 02</span> PWM Fundamentals</h2>
+        <p>
+          We started small, establishing control of a single LED before adding more complex commands. In
+          <code>blink.py</code>, a custom pulse-width modulation function drove an LED through GPIO 26. PWM
+          works by rapidly switching a GPIO high and low rather than driving a true analog voltage — the
+          proportion of time the signal spends high (the duty cycle) is what's positively correlated with
+          perceived motor speed or LED brightness. Our first implementation computed the half-period sleep
+          time directly from a global frequency variable and toggled the pin manually with the GPIO
+          library's <code>output()</code> method, producing a clean 50% duty cycle square wave.
+        </p>
+        <div class="fig-row two">
+          <figure style="margin:0;">
+            <img src="img/blink_1hz.jpg" alt="Oscilloscope trace of blink.py driving an LED at 50% duty cycle and 1 Hz — a slow square wave.">
+            <figcaption>blink.py at 50% duty cycle, 1 Hz</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/blink_10hz.jpg" alt="Oscilloscope trace of blink.py driving an LED at 50% duty cycle and 10 Hz — a faster square wave.">
+            <figcaption>blink.py at 50% duty cycle, 10 Hz</figcaption>
+          </figure>
+        </div>
+        <p>
+          Once we understood PWM through our own hand-rolled implementation, we switched to the RPi.GPIO
+          library's built-in PWM support in <code>blink_pwm.py</code>. Using <code>GPIO.PWM</code>, we
+          created an object-oriented PWM controller and could adjust its characteristics live from the main
+          loop via <code>p.ChangeDutyCycle()</code> and <code>p.ChangeFrequency()</code>, rather than editing
+          global variables — along with graceful handling for out-of-range frequency inputs and a clean exit path.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/blink_pwm_10hz.jpg" alt="Oscilloscope trace of blink_pwm.py at 25% duty cycle and 10 Hz, showing narrower high pulses than the 50% duty cycle trace.">
+          <figcaption>blink_pwm.py at 25% duty cycle, 10 Hz</figcaption>
+        </figure>
+        <div class="callout">
+          PWM only produces smooth-feeling output above a certain frequency. Below roughly 30 Hz, an LED
+          visibly blinks rather than dims, since it fully turns on and off each cycle. Above that threshold,
+          the LED (and, by the same physics, the motor) no longer has time to fully settle between pulses —
+          for the motor specifically, the wheel and rotor's angular inertia smooths the pulses into
+          continuous motion, and duty cycle starts controlling <em>speed</em> rather than simply how long
+          the motor spends fully on versus resting.
+        </div>
+      </section>
+
+      <section id="single-motor">
+        <h2><span class="num">§ 03</span> Single-Motor Control</h2>
+        <p>
+          Full motor control required additional circuitry: a Sparkfun TB6612FNG dual-channel motor
+          controller and a DC motor. In series with the PWM-driven LED indicator, we connected the RP4's
+          GPIO 26 PWM signal to the controller's PWMA input. The motor's terminals wired to IN1A and IN2A,
+          each buffered by a 1kΩ resistor to protect the Pi's GPIO pins from stray current. The controller's
+          VM and GND connected to a 6V battery, and its STANDBY pin tied to both its own VCC and the Pi's
+          3.3V rail — permanently enabling the motor.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/motor_control_1000hz.jpg" alt="Oscilloscope trace of motor_control.py driving the DC motor at 50% duty cycle and 1000 Hz PWM frequency.">
+          <figcaption>motor_control.py at 50% duty cycle, 1000 Hz</figcaption>
+        </figure>
+        <p>
+          <code>motor_control.py</code> sets up pins 5, 6, and 26 for IN1A, IN2A, and PWMA respectively, and
+          runs the motor through a fixed sequence of 3-second steps testing both directionality and speed:
+        </p>
+        <table>
+          <tr><th>Step</th><th>IN1A</th><th>IN2A</th><th>Duty Cycle</th><th>Motor Behavior</th></tr>
+          <tr><td>1</td><td>HIGH</td><td>LOW</td><td>0%</td><td>Stopped</td></tr>
+          <tr><td>2</td><td>HIGH</td><td>LOW</td><td>50%</td><td>Clockwise, medium speed</td></tr>
+          <tr><td>3</td><td>HIGH</td><td>LOW</td><td>100%</td><td>Clockwise, full speed</td></tr>
+          <tr><td>4</td><td>LOW</td><td>HIGH</td><td>0%</td><td>Stopped</td></tr>
+          <tr><td>5</td><td>LOW</td><td>HIGH</td><td>50%</td><td>Counterclockwise, medium speed</td></tr>
+          <tr><td>6</td><td>LOW</td><td>HIGH</td><td>100%</td><td>Counterclockwise, full speed</td></tr>
+          <tr><td>7</td><td>LOW</td><td>HIGH</td><td>0%</td><td>Stopped</td></tr>
+        </table>
+      </section>
+
+      <section id="two-motor">
+        <h2><span class="num">§ 04</span> Two-Motor Control</h2>
+        <p>
+          With single-motor control working, we added a second motor with mirrored circuitry, controllable
+          via PWMB, INB1, and INB2 (pins 16, 20, and 21). <code>two_wheel.py</code> adds a second PWM object
+          <code>p2</code>, along with pull-up input lines for GPIOs 17, 22, 23, and 27 — the four buttons on
+          the PiTFT screen. Different button combinations select a motor and drive it in a given direction:
+        </p>
+        <table>
+          <tr><th>Condition</th><th>Motor Configuration</th><th>Function</th></tr>
+          <tr><td>Button 27 + 23</td><td>IN1B=LOW, IN2B=HIGH, 50% duty</td><td>Motor B rotates CW at medium speed</td></tr>
+          <tr><td>Button 27 + 22</td><td>0% duty</td><td>Motor B stopped</td></tr>
+          <tr><td>Button 27 + 17</td><td>IN1B=HIGH, IN2B=LOW, 50% duty</td><td>Motor B rotates CCW at medium speed</td></tr>
+          <tr><td>Not 27, + 23</td><td>IN1A=LOW, IN2A=HIGH, 50% duty</td><td>Motor A rotates CW at medium speed</td></tr>
+          <tr><td>Not 27, + 22</td><td>0% duty</td><td>Motor A stopped</td></tr>
+          <tr><td>Not 27, + 17</td><td>IN1A=HIGH, IN2A=LOW, 50% duty</td><td>Motor A rotates CCW at medium speed</td></tr>
+          <tr><td>None pressed</td><td>Both motors → 0% duty</td><td>Both motors stop, program exits</td></tr>
+        </table>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/two_motor_circuitry.jpg" alt="Photograph of the breadboard circuit for two motors, showing the TB6612FNG motor controller, two DC gear motors, a PiTFT display, and a battery pack.">
+          <figcaption>Full circuitry for two motors</figcaption>
+        </figure>
+      </section>
+
+      <section id="ui">
+        <h2><span class="num">§ 05</span> Touchscreen UI &amp; Motion History</h2>
+        <p>
+          By the start of week 2, we'd worked from a raw PWM unit up to a set of abstracted motor functions.
+          Next came making the controls more user-friendly — touchscreen buttons to pause/resume motor
+          activity or quit the program, plus a display of each motor's recent actions with timestamps.
+          <code>rolling_control.py</code> keeps the button-tied motor functions from <code>two_wheel.py</code>,
+          adding touchscreen setup: environment variables for the PiTFT display and Pygame for rendering
+          interactable on-screen buttons. Loaded PNGs (<code>stop_button</code>, <code>resume_button</code>)
+          provide bounding rectangles checked against the touch position to detect button "collisions." Two
+          arrays per motor — one for state, one for timestamps — track history.
+        </p>
+        <p>
+          <code>update_motor()</code> takes a motor selector, a direction boolean, and a speed, and applies
+          the corresponding IN-pin states and duty-cycle change. It also shifts each motor's history arrays
+          back by one slot using temporary variables, inserts the new state at index 0, and computes the
+          elapsed time via <code>time.time() - start_time</code> for the matching timestamp array.
+        </p>
+        <figure class="fig-center" style="max-width: 400px;">
+          <img src="img/motor_history_ui.jpg" alt="Photograph of the PiTFT touchscreen displaying the Stop button, Quit label, and per-motor history text (e.g. Stop: 8.0, CW: 6.0, Stop: 5.0).">
+          <figcaption>Motor history displayed on the PiTFT</figcaption>
+        </figure>
+        <p>
+          The main loop continuously clears the screen, redraws the motor histories and either the red stop
+          or green resume button (based on a <code>display_stop</code> flag), detects button collisions, and
+          applies any resulting motor changes. After 60 seconds — or a press on the quit button — the program
+          cleans up the PiTFT object and exits.
+        </p>
+        <table>
+          <tr><th>Function</th><th>Inputs</th><th>Description</th></tr>
+          <tr><td><code>update_motor(motorIsP1, directionIsCW, speed)</code></td><td>Motor select bool, direction bool, speed 0–100</td><td>Sets GPIOs/PWM and logs the change into the history arrays.</td></tr>
+          <tr><td><code>callback_17(channel)</code></td><td>GPIO event</td><td>CCW command for the selected motor.</td></tr>
+          <tr><td><code>callback_22(channel)</code></td><td>GPIO event</td><td>Stop command (speed = 0).</td></tr>
+          <tr><td><code>callback_23(channel)</code></td><td>GPIO event</td><td>CW command for the selected motor.</td></tr>
+          <tr><td><code>callback_27(channel)</code></td><td>GPIO event</td><td>Toggles which motor (A/B) is selected.</td></tr>
+          <tr><td><code>print_menu_1()</code></td><td>None</td><td>Renders UI text and histories via Pygame.</td></tr>
+        </table>
+      </section>
+
+      <section id="autonomous">
+        <h2><span class="num">§ 06</span> Autonomous Driving Sequence</h2>
+        <p>
+          While <code>rolling_control.py</code> was ideal for debugging and consolidating movement functions,
+          we wanted an autonomous program that runs a pre-programmed sequence on its own. In
+          <code>run_test.py</code>, <code>test_cycle_thread()</code> uses a <code>timeElapsed</code> counter
+          and a toggle flag to step through motor commands in 2-second windows — cumulatively producing a
+          brief drive forward, reversal, pivot left, pivot right, and repeat.
+        </p>
+        <p>
+          To launch this automatically at boot, we wrote <code>motor_run.sh</code> — a short bash script with
+          the shebang line and a <code>sudo</code>-privileged command to run <code>run_test.py</code> from
+          the correct directory — triggered by a <code>@reboot</code> entry in the Linux crontab.
+        </p>
+      </section>
+
+      <section id="construction">
+        <h2><span class="num">§ 07</span> Physical Construction</h2>
+        <p>
+          With the software complete, building the frame was straightforward. We fastened two motors to an
+          acrylic base, each sandwiched between two fasteners and secured with M3×30 screws and matching
+          nuts, keeping motor torque from loosening or twisting the mounts along undesirable axes. Motor
+          wires threaded through holes in the base to keep wiring clear of the moving wheels. A non-driven
+          omnidirectional wheel at the rear let the car turn, while the front motors drove larger
+          rubber-tracked tires for extra traction. All electronics — including the battery pack — attached to
+          the frame with velcro strips for easy removal.
+        </p>
+        <figure class="fig-center" style="max-width: 480px;">
+          <img src="img/final_car.jpg" alt="Photograph of the fully assembled robot car, showing the acrylic chassis, two front drive wheels, rear omnidirectional wheel, PiTFT display, and wired breadboard circuit on top.">
+          <figcaption>Fully integrated car robot</figcaption>
+        </figure>
+      </section>
+
+      <section id="issues">
+        <h2><span class="num">§ 08</span> Issues &amp; Bugs</h2>
+        <div class="callout warn">
+          <strong>Hardware:</strong> one of our motors failed outright. To isolate whether it was a software,
+          wiring, or motor issue, we probed the motor controller's outputs with an oscilloscope and confirmed
+          correct voltages and PWM — then swapped the two motors' connections to see if the fault followed
+          the motor or stayed with the position. It stayed with the motor, confirming a bad unit, which we
+          then replaced. Testing both motors independently before mounting them to the chassis would have
+          caught this earlier.
+        </div>
+        <div class="callout warn">
+          <strong>Software:</strong> during <code>run_test.py</code>, each new speed setting instantly
+          flooded the entire history display with that one value — because every loop iteration re-checked
+          the time and re-set the display output, filling the history within 3 cycles. The fix was to only
+          update the display once per new time region, using a boolean toggled on entry to each new time
+          zone (e.g. the instant the clock crosses from second 2 to second 3), rather than continuously
+          re-writing on every iteration. Not the most elegant solution given the time constraints, but it
+          worked correctly.
+        </div>
+      </section>
+
+      <section id="conclusion">
+        <h2><span class="num">§ 09</span> Conclusion</h2>
+        <p>
+          This was a satisfying application of the Raspberry Pi 4 — building and programming a robot car with
+          a fully automated driving sequence. The progression was clear throughout: starting from configuring
+          PWM and visualizing it with an LED, then building upward into single-motor control, two-motor
+          control, and finally abstracting away signal-level details into higher-level movement functions. We
+          stayed methodical, testing and debugging each file before moving to the next step and reusing code
+          wherever possible — clearly commented code, an organized and safe workstation, and documentation
+          with photos throughout. Given more time, a natural next step would be teaching the robot to follow
+          a cue in real time, such as a laser pointer or a marked path.
+        </p>
+      </section>
+
+      <section id="appendix">
+        <h2><span class="num">§ 10</span> Appendix</h2>
+        <h3>Work Distribution</h3>
+        <p>Work was split evenly between the two of us — trading off on assembling the robot's frame, programming, debugging and commenting code, and writing this report.</p>
+        <h3>References</h3>
+        <ul>
+          <li><a href="https://cdn.sparkfun.com/assets/0/1/b/b/3/TB6612FNG.pdf" target="_blank" rel="noopener">TB6612FNG Motor Driver Datasheet</a></li>
+          <li><a href="https://www.pygame.org/docs/" target="_blank" rel="noopener">PyGame Documentation</a></li>
+          <li><a href="https://sourceforge.net/p/raspberry-gpio-python/wiki/PWM/" target="_blank" rel="noopener">RPi.GPIO PWM Documentation</a></li>
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho &amp; Sebastian Bachman — Cornell ECE 5725.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="#appendix">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-Time Digital Guitar Effects Pedal — Matthew Amorocho</title>
+  <meta name="description" content="A real-time digital guitar effects pedal on a Raspberry Pi 4 — 10 DSP effects in C under a Preempt-RT kernel, a Python/Pygame touchscreen UI, and FIFO-based interprocess communication.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ============================== DOC HERO ============================== -->
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Real-Time Digital Guitar Effects Pedal</h1>
+      <p class="dek">
+        A real-time DSP guitar pedal on a Raspberry Pi 4 — ten audio effects processed in C under a
+        Preempt-RT kernel, with a Python/Pygame touchscreen UI for live control and FFT visualization,
+        bridged over non-blocking FIFOs.
+      </p>
+      <div class="tag-row">
+        <span class="tag">C</span><span class="tag">Python / Pygame</span><span class="tag">Raspberry Pi 4</span>
+        <span class="tag">JACK Audio</span><span class="tag">Preempt-RT</span><span class="tag">IIR / Biquad Filters</span><span class="tag">FFT</span>
+      </div>
+      <p class="authors">Team: Matthew Amorocho, Sebastian Bachman · Cornell ECE 5725, Spring 2026</p>
+    </div>
+  </div>
+
+  <!-- ============================== DOC LAYOUT ============================== -->
+  <div class="doc-layout">
+
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#introduction">Introduction</a></li>
+        <li><a href="#objective">Project Objective</a></li>
+        <li><a href="#architecture">System Architecture</a></li>
+        <li><a href="#effects">Audio Effect Design</a></li>
+        <li><a href="#testing">Testing &amp; Debugging</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#future">Future Work</a></li>
+        <li><a href="#conclusion">Conclusion</a></li>
+        <li><a href="#appendix">Appendix</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="introduction">
+        <h2><span class="num">§ 01</span> Introduction</h2>
+        <p>
+          Many guitar audio setups include some sort of pedal — an audio effects device that changes the
+          guitar signal before it reaches an amplifier. These come in analog and digital forms; a digital
+          signal processing (DSP) pedal is a classic embedded project for the Raspberry Pi, given its
+          versatility and small form factor. We were drawn to this project to learn more about low-latency
+          signal processing — it's rewarding to hear the effects work in real time as the filters run.
+        </p>
+        <p>
+          With this project, we set out to implement a real-time digital guitar effects pedal on a Raspberry
+          Pi 4, replicating and extending the functionality of a traditional analog pedal while giving the
+          player more flexibility in parameterizing and toggling effects. All effects are implemented in C
+          and processed at audio-rate using the JACK Audio Connection Kit, configured through a Python/Pygame
+          graphical interface on a PiTFT touchscreen that also displays a live FFT of the signal. The whole
+          system launches from a single shell script.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/overview.png" alt="System overview diagram: guitar signal flows into the UMC22 audio interface, into the Raspberry Pi 4 for DSP processing, and back out through the UMC22 to the amplifier, with a PiTFT touchscreen for control.">
+          <figcaption>System overview — guitar → UMC22 → Raspberry Pi 4 → UMC22 → amplifier</figcaption>
+        </figure>
+      </section>
+
+      <section id="objective">
+        <h2><span class="num">§ 02</span> Project Objective</h2>
+        <p>
+          The finished system connects the Raspberry Pi to a PiTFT display, two external buttons, and a
+          U-Phoria UMC22 USB audio interface — itself wired to the guitar's input and the amplifier's output.
+          On boot, the system loads directly into the audio effects display, showing the live frequency
+          content of the incoming guitar signal alongside the currently selected effects. Applied in order,
+          the pedal supports: <strong>Clean, Gain, Delay, Vibrato, Wah, Distortion, Fuzz, Tremolo, Reverb,</strong>
+          and <strong>Chorus</strong> — all stackable and adjustable in real time while playing.
+        </p>
+        <table>
+          <tr><th>Component</th><th>Cost</th></tr>
+          <tr><td>U-Phoria UMC22 (USB audio interface)</td><td>$54.00</td></tr>
+          <tr><td>Raspberry Pi 4</td><td>—</td></tr>
+          <tr><td>Adafruit PiTFT touchscreen</td><td>—</td></tr>
+          <tr><td>External buttons &amp; resistors</td><td>—</td></tr>
+          <tr><td><strong>Total</strong></td><td><strong>$54.00</strong></td></tr>
+        </table>
+      </section>
+
+      <section id="architecture">
+        <h2><span class="num">§ 03</span> System Architecture</h2>
+
+        <h3>Splitting Work Between Python and C</h3>
+        <p>
+          The system runs a Python process and a C process in parallel, communicating to drive audio output
+          and the display. Python owns the UI: it renders the effects menu and live FFT on the PiTFT, reads
+          input from the display's GPIO buttons and the external buttons, and tracks which effects are
+          enabled along with their user-adjustable parameters (each effect exposes one slider-controlled
+          variable). Python was the natural choice here because the PiTFT's drivers are Python-friendly,
+          which made the more involved UI logic far easier to build.
+        </p>
+        <p>
+          C owns the audio path: it reads input from the JACK server, runs each sample through the selected
+          effects pipeline, writes the result to the output, and periodically computes an FFT to send back to
+          the Python UI. C is the only realistic choice for this — sample packets have to be processed roughly
+          every <strong>2.9&nbsp;ms</strong> (128 samples ÷ 44.1&nbsp;kHz), and an interpreted, garbage-collected
+          language like Python simply can't guarantee that cadence. The entire system also runs under the
+          <strong>Preempt-RT real-time kernel</strong>, which schedules JACK at elevated priority — critical
+          because the UMC22's buffer must be re-fed 344 times per second; if the C process ever gets
+          preempted for too long, the output audibly skips or crackles.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/gpios.png" alt="GPIO wiring diagram for the external footswitch buttons and the PiTFT's onboard buttons, showing pin assignments on the Raspberry Pi 4.">
+          <figcaption>GPIO wiring for external and PiTFT buttons</figcaption>
+        </figure>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/files.png" alt="Diagram of the file and process structure showing the Python UI process and C audio process communicating via named FIFO pipes.">
+          <figcaption>File and process structure of the Python and C components</figcaption>
+        </figure>
+
+        <h3>Interprocess Communication via FIFOs</h3>
+        <p>
+          JACK invokes <code>audio_callback()</code> at the boundary of each incoming sample buffer, which
+          calls <code>process_sample()</code> to run the signal through a pipeline of effect functions — each
+          gated by a boolean decoded from data received over <code>PEDAL_FIFO</code>. On the Python side,
+          <code>pedal_screen.py</code> runs its render loop at roughly 30&nbsp;fps, reading precomputed FFT
+          data from <code>FFT_FIFO</code> and pushing updated enable flags and parameters back through
+          <code>PEDAL_FIFO</code> and <code>SLIDER_FIFO</code>.
+        </p>
+        <p>
+          We chose FIFOs over shared memory because the OS already handles blocking and buffering
+          automatically once the pipes are configured as non-blocking — meaning if the UI ever slows down, it
+          physically cannot stall the real-time audio callback or introduce distortion into the output.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/pipes.png" alt="Diagram of FIFO pipes connecting the Python UI process and C audio process: PEDAL_FIFO, SLIDER_FIFO, and FFT_FIFO.">
+          <figcaption>FIFO pipes used for interprocess communication</figcaption>
+        </figure>
+      </section>
+
+      <section id="effects">
+        <h2><span class="num">§ 04</span> Audio Effect Design</h2>
+        <p>
+          All ten effects are functions assembled into a single pipeline inside <code>process_sample()</code>.
+          Shared state lives in a global <code>EffectsState</code> struct, initialized once by
+          <code>init_effects()</code>, which sets default parameters and initializes each effect's filters.
+          The pipeline order is intentional — simpler effects like gain and distortion shape the raw signal
+          before the more complex, room-acoustic effects are layered on top.
+        </p>
+
+        <h3>Clean</h3>
+        <p>
+          Early testing picked up a surprising amount of noise before we traced it to our own charging
+          electronics (see <a href="#testing">Testing</a>). The Clean effect passes audio through a
+          DC-blocking filter to remove ADC offset, using the difference equation
+          <code>y[n] = x[n] - x[n-1] + 0.995*y[n-1]</code> — the difference of input terms cancels the DC
+          component, while the scaled <code>y</code> term retains a memory of the previous input to keep the
+          signal consistent. A noise gate then removes low-amplitude noise, and <code>apply_filter()</code>
+          runs two biquad filters to cut the low- and high-frequency ranges where noise tends to concentrate.
+        </p>
+
+        <h3>Gain, Distortion &amp; Fuzz</h3>
+        <p>
+          <strong>Gain</strong> is a simple scalar multiply, <code>y = gain * x</code>, with the factor ranging
+          0–5. <strong>Distortion</strong> applies a hyperbolic tangent, <code>y = tanh(x * drive) * 0.1</code>,
+          compressing peaks and introducing odd harmonics — the 0.1 factor keeps the signal from clipping
+          downstream effects. <strong>Fuzz</strong> instead scales the signal by a <code>fuzz_boost</code>
+          parameter and hard-clips it to 0.2, renormalizing afterward — this turns the input into a
+          square-wave-like signal rich in high-order odd harmonics, giving it a buzzier character than distortion.
+        </p>
+
+        <h3>Tremolo &amp; Vibrato</h3>
+        <p>
+          <strong>Tremolo</strong> modulates the signal's amplitude with a low-frequency oscillator whose
+          frequency is set by <code>tremolo_depth</code>; the oscillator is scaled to ±½ and used as a
+          multiplier, so volume audibly "shakes" over time as its phase advances alongside the incoming
+          samples. <strong>Vibrato</strong> instead modulates pitch: recent samples are stored in a circular
+          buffer, and the read position varies sinusoidally by up to <code>VIBRATO_MAX_DEPTH_SAMPLES</code>
+          (220 samples, ~5&nbsp;ms). Linear interpolation between neighboring samples smooths the fractional
+          read position, producing a distinct pitch wobble.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/waves.jpg" alt="Illustration comparing amplitude modulation (tremolo) and pitch modulation (vibrato) waveforms.">
+          <figcaption>Amplitude vs. pitch modulation <span class="text-faint">(source: Miraglia, 2025 — see References)</span></figcaption>
+        </figure>
+
+        <h3>Delay &amp; Chorus</h3>
+        <p>
+          <strong>Delay</strong> uses a ~2-second circular buffer; on each sample, the delayed sample is read
+          back, scaled by a feedback factor, and mixed with the input — the read index (and thus delay
+          amount) is user-adjustable via the slider. <strong>Chorus</strong> builds on the same idea, but
+          generates two pitch-modulated copies of the dry signal from a shared delay buffer. The maximum pitch
+          excursion is set by <code>CHORUS_MAX_EXCURSION</code>, and the two modulated "voices" are centered at
+          <code>CHORUS_CENTER_DELAY</code> = 700 samples. A slider-controlled <code>chorus_mix</code> blends
+          the modulated voices against the dry signal, producing the shimmering feel of a small harmonizing choir.
+        </p>
+
+        <h3>Reverb</h3>
+        <p>
+          Reverb was one of the more involved effects — the goal was to simulate playing in a reverberant
+          room. We implemented a digital <strong>Schroeder reverb</strong>, a six-filter architecture first
+          introduced by Schroeder in 1962: four parallel feedback comb filters feeding into two allpass
+          filters in series. Each comb filter delays by a deliberately "prime-ish" sample count to avoid
+          integer-multiple echo alignment, and its output feeds back into its own input, blended in by the
+          slider-controlled <code>reverb_mix</code>. Each comb filter also applies a low-pass damping stage to
+          mimic how real echo chambers absorb high frequencies over distance. The summed comb outputs then
+          pass through the two allpass stages, which have flat magnitude response but introduce
+          frequency-dependent phase shifts — blurring the individual echoes into a more cohesive reverb tail.
+        </p>
+        <table>
+          <tr><th>Filter</th><th>Length (samples)</th><th>Approx. delay</th></tr>
+          <tr><td>Comb 0</td><td><code>1557</code></td><td>~35 ms</td></tr>
+          <tr><td>Comb 1</td><td><code>1617</code></td><td>~37 ms</td></tr>
+          <tr><td>Comb 2</td><td><code>1491</code></td><td>~34 ms</td></tr>
+          <tr><td>Comb 3</td><td><code>1422</code></td><td>~32 ms</td></tr>
+          <tr><td>Allpass 0</td><td><code>225</code></td><td>~5 ms</td></tr>
+          <tr><td>Allpass 1</td><td><code>556</code></td><td>~13 ms</td></tr>
+        </table>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/filters.png" alt="Diagram of the Schroeder reverb architecture: four parallel comb filters feeding into two series allpass filters.">
+          <figcaption>Schroeder reverb architecture <span class="text-faint">(Schroeder, 1962 — see References)</span></figcaption>
+        </figure>
+
+        <h3>Wah</h3>
+        <p>
+          Wah simulates the character of a human voice by sweeping a bandpass filter's center frequency
+          between roughly 300&nbsp;Hz and 3,000&nbsp;Hz, oscillating at 2–10&nbsp;Hz. We implemented this with
+          <strong>biquad filters</strong> — a second-order IIR structure where each output sample is a weighted
+          sum of the current and previous input, plus the previous two outputs. Careful coefficient selection
+          lets a biquad cheaply emulate the FIR behavior of bandpass, band-reject, high-pass, and low-pass
+          filters, needing only four multiply-adds per output sample rather than a full FIR convolution.
+        </p>
+      </section>
+
+      <section id="testing">
+        <h2><span class="num">§ 05</span> Testing &amp; Debugging</h2>
+        <p>
+          We took a test-driven, milestone-based approach — getting minimum viable functionality working at
+          each stage before adding the next feature:
+        </p>
+        <ol>
+          <li>Order / collect all parts</li>
+          <li>Connect the full audio pipeline (guitar → UMC22 → Pi → UMC22 → amp)</li>
+          <li>Install JACK and supporting Linux packages, get the JACK server running</li>
+          <li>Get audio passthrough working from guitar into the Pi and back to the amp</li>
+          <li>Get the PiTFT display and menu working with placeholder effects</li>
+          <li>Get FFT computation working in C and displaying on the Pi</li>
+          <li>Implement guitar effects one at a time</li>
+        </ol>
+        <p>
+          This staged approach avoided any major redesigns, though we hit a few stubborn bugs along the way.
+          Getting JACK to talk to the UMC22 took a few hours of Linux debugging, and getting audio to actually
+          pass through — routed through the C script and back out — was harder still. Once that worked, Python
+          and C development went smoothly, since most remaining bugs surfaced clearly at compile time or in
+          the display output.
+        </p>
+        <div class="callout warn">
+          <strong>The trickiest bug:</strong> our input signal was picking up significant noise, and at first
+          we suspected it was noise on the Pi's ground plane bleeding into the UMC22 over USB — a known issue
+          with that setup. Further testing pointed elsewhere: the noise spiked whenever the guitarist touched
+          an AC power brick or laptop chassis while holding the guitar. The fix was simple — stay away from AC
+          sources and unplug laptops while playing — after which we spent the rest of the project on the DSP effects themselves.
+        </div>
+      </section>
+
+      <section id="results">
+        <h2><span class="num">§ 06</span> Results</h2>
+        <p>
+          The finished system works reliably and meets every specification we set out to hit. It boots
+          directly into the effects display, runs all ten effects in real time with no audible glitches, and
+          the UI stays clean and bug-free at a steady 30&nbsp;fps.
+        </p>
+        <table>
+          <tr><th>Metric</th><th>Result</th></tr>
+          <tr><td>Effects implemented</td><td>10 / 10, all glitch-free</td></tr>
+          <tr><td>Display frame rate</td><td>30 fps, stable</td></tr>
+          <tr><td>Audio packet size</td><td>128 samples (~2.9 ms per callback)</td></tr>
+          <tr><td>Achieved audio latency</td><td>0 added frames (&lt; 1/44100 s)</td></tr>
+          <tr><td>Per-effect processing delay</td><td>Hundreds of nanoseconds — well under 1 ms</td></tr>
+        </table>
+        <p>
+          We also tested a smaller 64-sample packet size, which would halve the processing budget to
+          ~1.5&nbsp;ms — but since the difference from 128 samples (~2.9&nbsp;ms) wasn't perceptible and wasn't
+          necessary for stability, we kept 128 samples as the production configuration.
+        </p>
+      </section>
+
+      <section id="future">
+        <h2><span class="num">§ 07</span> Future Work</h2>
+        <p>
+          The project is complete relative to its original scope, but a few extensions stand out. More
+          effects would be the most obvious addition — a compressor, flanger, looper, and octaver all seem
+          like natural fits for the existing pipeline architecture. FFT-based denoising is another option:
+          converting the signal to the frequency domain, subtracting a measured noise floor, and converting
+          back to the time domain. There's also room for more frequency-domain analysis in general, such as a
+          real-time guitar tuner that reads the fundamental frequency and displays it on the PiTFT.
+        </p>
+      </section>
+
+      <section id="conclusion">
+        <h2><span class="num">§ 08</span> Conclusion</h2>
+        <p>
+          This project demonstrates a complete, real-time audio DSP system built entirely on commodity
+          single-board-computer hardware. Splitting the system across two languages — C for the
+          hard-real-time audio path, Python for the more flexible UI — while bridging them with non-blocking
+          FIFOs, let each side stay simple without either one threatening the other's timing guarantees. The
+          Preempt-RT kernel proved essential to hitting a strict ~2.9&nbsp;ms processing budget consistently,
+          and the ten implemented effects — from a straightforward DC-blocking Clean stage up through a full
+          Schroeder reverb — cover a meaningfully wide range of classic guitar-pedal effects for a total parts
+          cost of $54. Beyond the DSP itself, this project reinforced practical lessons in real-time scheduling,
+          IIR filter design, and safe interprocess communication under hard timing constraints.
+        </p>
+      </section>
+
+      <section id="appendix">
+        <h2><span class="num">§ 09</span> Appendix</h2>
+
+        <h3>Work Distribution</h3>
+        <div class="credit-grid">
+          <div class="credit-card self">
+            <h4>Matthew Amorocho</h4>
+            <ul>
+              <li>Set up the audio effects pipeline in C.</li>
+              <li>Implemented several of the DSP effects.</li>
+              <li>Debugged the Python interface and the launch bash script.</li>
+            </ul>
+          </div>
+          <div class="credit-card">
+            <h4>Sebastian Bachman</h4>
+            <ul>
+              <li>Designed the user menu and live FFT histogram display.</li>
+              <li>Implemented several of the DSP effects in C.</li>
+              <li>Wrote the bash script for building and launching the system.</li>
+            </ul>
+          </div>
+        </div>
+
+        <h3>References</h3>
+        <ul>
+          <li><a href="https://jackaudio.org/" target="_blank" rel="noopener">JACK Audio Connection Kit</a></li>
+          <li><a href="https://www.fftw.org/" target="_blank" rel="noopener">FFTW3 Library</a></li>
+          <li><a href="https://sourceforge.net/p/raspberry-gpio-python/wiki/Home/" target="_blank" rel="noopener">Raspberry Pi GPIO Documentation</a></li>
+        </ul>
+
+        <h3>Citations</h3>
+        <ul>
+          <li>M. R. Schroeder, "Natural sounding artificial reverberation," <em>Journal of the Audio Engineering Society</em>, vol. 10, no. 3, pp. 219–223, Jul. 1962. <a href="https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/reading/Schroeder_1962.pdf" target="_blank" rel="noopener">[PDF]</a></li>
+          <li>D. Miraglia, "Pitch modulation 101: Best techniques for unmatched depth," <em>Unison</em>, Apr. 11, 2025. <a href="https://unison.audio/pitch-modulation/" target="_blank" rel="noopener">[Online]</a></li>
+          <li>"Schroeder reverb," <em>SynthEdit Help</em>. <a href="https://synthedit-help.co.uk/tag/schroeder-reverb/" target="_blank" rel="noopener">[Online]</a></li>
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho &amp; Sebastian Bachman — Cornell ECE 5725.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="#appendix">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

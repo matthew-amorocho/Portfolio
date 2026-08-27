@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PID Control of a 1D Helicopter — Matthew Amorocho</title>
+  <meta name="description" content="Closed-loop PID control of a one-degree-of-freedom ducted-fan helicopter on an RP2040 — complementary-filter angle sensing, real-time VGA tuning visualization, and tuned Kp/Kd/Ki gains.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+
+  <!-- MathJax for the PWM frequency derivation -->
+  <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']], displayMath: [['$$', '$$'], ['\\[', '\\]']] },
+      svg: { fontCache: 'global' }
+    };
+  </script>
+  <script async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ============================== DOC HERO ============================== -->
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>PID Control of a 1D Helicopter</h1>
+      <p class="dek">
+        Closed-loop PID control of a one-degree-of-freedom ducted-fan helicopter on an RP2040 —
+        complementary-filter angle sensing, real-time VGA tuning visualization, and a serial interface for
+        live gain and setpoint changes.
+      </p>
+      <div class="tag-row">
+        <span class="tag">C</span><span class="tag">RP2040</span><span class="tag">PID Control</span>
+        <span class="tag">Complementary Filter</span><span class="tag">MPU6050</span><span class="tag">PWM</span><span class="tag">VGA</span>
+      </div>
+      <p class="authors">Team: Matthew Amorocho, Helen Ni, Selena Zhang · Cornell ECE 4760, Spring 2026</p>
+    </div>
+  </div>
+
+  <!-- ============================== DOC LAYOUT ============================== -->
+  <div class="doc-layout">
+
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#introduction">Introduction</a></li>
+        <li><a href="#circuit">Motor Drive Circuit</a></li>
+        <li><a href="#software">Software Architecture</a></li>
+        <li><a href="#pwm">PWM &amp; Motor Control</a></li>
+        <li><a href="#filter">Complementary Filter</a></li>
+        <li><a href="#pid">PID Controller</a></li>
+        <li><a href="#button">Button Sequence &amp; Serial Input</a></li>
+        <li><a href="#tuning">Tuning the Gains</a></li>
+        <li><a href="#results">Results</a></li>
+        <li><a href="#conclusion">Conclusion</a></li>
+        <li><a href="#appendix">Appendix</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="introduction">
+        <h2><span class="num">§ 01</span> Introduction</h2>
+        <p>
+          The goal of this lab was to build and control a one-degree-of-freedom helicopter using an RP2040
+          microcontroller, demonstrating closed-loop PID control on real hardware. A small ducted fan was
+          rigidly mounted to a lever arm pivoting about a hinge, so changes in fan speed lift and adjust the
+          arm's angle. To measure that angle accurately, we read an IMU over I²C and fused its gyroscope and
+          accelerometer data with a complementary filter, giving a smooth, accurate angle estimate. A user
+          could type a target angle over the serial interface, and the PID controller adjusted motor speed to
+          reach it — or press a button to run a pre-programmed sequence of angles.
+        </p>
+        <p>
+          We tuned the three PID gains empirically by watching the system's behavior on a live VGA display:
+          first increasing Kp until the arm responded quickly without becoming unstable, then adding a small
+          Kd to reduce oscillation and overshoot, and finally increasing Ki just enough to eliminate
+          steady-state error without introducing slow oscillations. By the end, the helicopter reliably moved
+          to and held a range of target angles, demonstrating successful closed-loop control.
+        </p>
+        <figure class="fig-center" style="max-width: 560px;">
+          <img src="img/system_diagram.png" alt="Diagram of the 1D helicopter system: a lever arm pivots about a hinge at angle theta from vertical, with a ducted fan at the far end producing thrust force F_thrust and angular velocity omega, opposed by the force of gravity F_g.">
+          <figcaption>1D helicopter system layout <span class="text-faint">(diagram: V. Hunter Adams — see References)</span></figcaption>
+        </figure>
+      </section>
+
+      <section id="circuit">
+        <h2><span class="num">§ 02</span> Motor Drive Circuit</h2>
+        <p>
+          The first step was assembling the mechanical hardware and a motor control circuit on a PCB. The
+          circuit safely interfaces the RP2040 with the DC motor, providing electrical isolation and
+          protection from the voltage spikes and noise motors typically produce. Three screw terminal blocks
+          bring in the motor leads, the 12V supply, and the PWM/ground signals from the MCU, making the
+          system easy to assemble and disassemble.
+        </p>
+        <figure class="fig-center" style="max-width: 640px;">
+          <img src="img/motor_circuit.png" alt="Motor drive circuit schematic: PWM from the MCU through a 330-ohm resistor into a 4N35 optoisolator, driving an IRLB8721 MOSFET gate. The MOSFET switches a 12V-powered DC motor with a 1N4001 snubber diode and 0.1uF capacitor across its terminals, with a killswitch in the 12V supply line and separate 5V and 12V rails.">
+          <figcaption>Motor drive circuit</figcaption>
+        </figure>
+        <p>
+          A 4N35 optoisolator fully separates the microcontroller's logic and ground from the motor's power
+          circuitry, preventing high-voltage transients and brush noise from coupling back into the sensitive
+          control electronics. A MOSFET switches the motor using the Pico's PWM signal, giving precise
+          control over average speed and torque; a 1N4001 snubber diode across the motor terminals protects
+          the MOSFET from inductive voltage spikes on switch-off, and a ceramic capacitor in parallel
+          suppresses high-frequency brush noise. Because the optoisolator has a limited switching speed, PWM
+          frequency is kept relatively low (~1 kHz) for reliable, distortion-free switching.
+        </p>
+        <p>
+          The system runs on two separate supplies — a clean 5V rail for the microcontroller, IMU, and other
+          logic, and a 12V rail for the motor, whose large and variable current draw would otherwise disturb
+          the microcontroller's stable operation. A kill switch in the 12V line cuts motor power immediately
+          in case of unexpected behavior, protecting the hardware.
+        </p>
+      </section>
+
+      <section id="software">
+        <h2><span class="num">§ 03</span> Software Architecture</h2>
+        <p>
+          The program is organized into five main components: a real-time PID control loop, a button
+          protothread that triggers a programmed sequence of arm movements, a VGA protothread for
+          visualization, a protothread for user input, and a main function that sets up and launches all of them.
+        </p>
+        <table>
+          <tr><th>Function / Thread</th><th>Type</th><th>Description</th></tr>
+          <tr><td><code>main()</code></td><td>Main function</td><td>Initializes the system clock, VGA display, I²C, MPU6050, and PWM; configures the ISR, launches Core 1, and starts protothreads.</td></tr>
+          <tr><td><code>protothread_button()</code></td><td>Protothread (Core 0)</td><td>Handles the GPIO 15 button — a press arms a pre-programmed movement sequence; holding the button resets the system.</td></tr>
+          <tr><td><code>protothread_serial()</code></td><td>Protothread (Core 0)</td><td>Reads the serial interface, letting the user set the target angle (clamped to ±90°) and tune Kp, Kd, Ki live.</td></tr>
+          <tr><td><code>protothread_vga()</code></td><td>Protothread (Core 1)</td><td>Draws two live plots — perceived vs. desired angle, and the current PWM output — to aid tuning and debugging.</td></tr>
+          <tr><td><code>on_pwm_wrap()</code></td><td>Interrupt Service Routine</td><td>Fires when the PWM counter reaches WRAPVAL; reads and filters sensor data, updates the complementary filter, runs the PID function, and updates the PWM duty cycle.</td></tr>
+          <tr><td><code>pid()</code></td><td>Control function</td><td>Computes the new duty cycle from proportional, derivative, and integral error terms, clamping the integral term to prevent windup.</td></tr>
+        </table>
+      </section>
+
+      <section id="pwm">
+        <h2><span class="num">§ 04</span> PWM &amp; Motor Control</h2>
+        <p>
+          The motor is driven through the RP2040's PWM peripheral, which counts from 0 up to a
+          <code>WRAPVAL</code> of 6000. That value, combined with a clock divider (<code>CLKDIV</code>) of
+          25.0, sets the PWM period and frequency — chosen to stay high enough to avoid choppy motion while
+          remaining compatible with the 4N35 optoisolator's switching speed:
+        </p>
+        <div class="formula">\[ f_{PWM} = \frac{f_{sys}}{(WRAPVAL + 1) \times CLKDIV} = \frac{125\text{ MHz}}{6001 \times 25.0} \approx 833.19\text{ Hz} \]</div>
+        <p>
+          The average voltage the motor sees is set by the duty cycle. To keep control tight, the duty cycle
+          updates every PWM cycle, triggered by the <code>on_pwm_wrap()</code> ISR reading fresh kinematic data.
+        </p>
+      </section>
+
+      <section id="filter">
+        <h2><span class="num">§ 05</span> Complementary Filter</h2>
+        <p>
+          The accelerometer has good long-term stability but is noisy over short timescales; the gyroscope
+          measures rapid changes well but drifts over time. A complementary filter combines the best of both.
+          The gyroscopic estimate is the previous angle plus the gyro reading times a fixed timestep. The
+          accelerometer estimate takes the arctangent of the ratio of the filtered y- and z-axis
+          accelerations, converted to degrees — those accelerometer readings are themselves low-pass filtered
+          first, recursively blending in a small fraction of the raw signal each update to smooth out noise
+          spikes while preserving lower frequencies. The final complementary angle is a weighted blend of
+          both estimates (weights of 0.999 and 0.001), which then feeds into the PID controller alongside the
+          desired setpoint angle.
+        </p>
+      </section>
+
+      <section id="pid">
+        <h2><span class="num">§ 06</span> PID Controller</h2>
+        <p>
+          <code>pid()</code> sums three terms: <strong>proportional</strong> (<code>Kp × error</code>, where
+          error is the difference between desired and perceived angle), <strong>derivative</strong>
+          (<code>Kd × gyro[0]</code>, since the instantaneous angular rate is proportional to the rate of
+          error change), and <strong>integral</strong> (<code>Ki × accum_error_dt</code>, an accumulator
+          updated every ISR call). The integral accumulator is clamped to ±160,000 to prevent windup — without
+          this, holding the arm at a fixed non-zero error would let the integral term grow unbounded, producing
+          a dangerously forceful motion once released. Our final tuned values were <strong>Kp = 250</strong>,
+          <strong>Kd = 100</strong>, <strong>Ki = 0.02</strong>:
+        </p>
+        <pre><code>float out = (Kp * error) + (fix2float15(gyro[0]) * Kd) + (Ki * accum_error_dt);</code></pre>
+      </section>
+
+      <section id="button">
+        <h2><span class="num">§ 07</span> Button Sequence &amp; Serial Input</h2>
+        <p>
+          The button protothread tracks <code>prev</code> and <code>now</code> booleans to detect presses and
+          holds. Pressing the button sends the arm to &minus;90° and arms a pre-programmed sequence; releasing
+          it steps the arm through 0° → 30° → &minus;30° → 0°, holding each position for 5 seconds. Holding
+          the button down resets and powers off the arm.
+        </p>
+        <figure class="fig-center" style="max-width: 620px;">
+          <img src="img/button_fsm.png" alt="State transition diagram for the button protothread: START transitions to BUTTON PRESS DETECTED on now=0, then to BUTTON RELEASE & MOVE EXECUTION on now=1 (running the 0/30/-30/0 degree sequence), then to IDLE once the sequence completes, looping back to itself.">
+          <figcaption>State transition model for the button protothread</figcaption>
+        </figure>
+        <p>
+          Separately, the serial protothread reads characters typed over UART from a laptop, using them to
+          select which parameter to edit — target angle, or the Kp/Kd/Ki gains — then extracts the numeric
+          value from the input string with <code>sscanf()</code>. This let us retune gains live without
+          recompiling and reflashing the program.
+        </p>
+      </section>
+
+      <section id="tuning">
+        <h2><span class="num">§ 08</span> Tuning the Gains</h2>
+        <p>
+          Most of the testing effort (week 3) went into experimenting with Kp, Kd, and Ki. Being able to
+          change parameters from the serial monitor — rather than editing code and recompiling — saved
+          significant time, and plotting the target beam angle alongside the measured angle early on caught a
+          scaling mismatch between our plotted values and the axis markings.
+        </p>
+        <h3>Proportional Gain (Kp = 250)</h3>
+        <p>
+          With only the proportional term active, a Kp of 20 gave reasonable initial behavior — higher values
+          caused faster, more aggressive oscillation, lower values left the arm too sluggish. Without Kd or
+          Ki, the arm oscillated around the target rather than settling on it; proportional control alone
+          isn't enough for stable behavior. Once derivative and integral terms were added, we increased Kp to
+          250, which let the system move both smoothly and accurately.
+        </p>
+        <h3>Derivative Gain (Kd = 100)</h3>
+        <div class="callout warn">
+          <strong>Bug:</strong> we initially tried Kd values around 200 and the system felt sluggish no matter
+          how much we lowered it — until testing very small values (0.01–0.05) suddenly behaved much better,
+          which didn't match the expected PID intuition. The root cause: we were multiplying the float Kd
+          directly against the gyro measurement, which was still in fixed-point format, without converting
+          it — inflating the derivative term and causing motor twitching. Converting with
+          <code>fix2float15(gyro[0])</code> fixed the scaling, and Kd tuned normally from there down to a final value of 100.
+        </div>
+        <p>
+          With the conversion fixed, Kd correctly smoothed the phase response and elongated the phase margin,
+          reducing oscillation and overshoot while helping the arm reach the right position (if somewhat slowly on its own).
+        </p>
+        <h3>Integral Gain (Ki = 0.02)</h3>
+        <p>
+          After Kp and Kd gave fast, stable motion, a small integral gain eliminated the remaining
+          steady-state offset. Since the integral term accumulates error over time, too large a value caused
+          overshoot and instability — we clamped the accumulator to ±160,000 and started Ki at 0.01, working
+          upward. 0.02 eliminated steady-state error while keeping the system stable, letting the arm reach
+          and hold its target without drift. Because integral gain removes phase margin (destabilizing the
+          system), Ki is deliberately small relative to Kp and Kd, and we only introduced it once proportional
+          and derivative control were already stable.
+        </p>
+      </section>
+
+      <section id="results">
+        <h2><span class="num">§ 09</span> Results</h2>
+        <p>
+          The finished system continuously displayed the measured beam angle and filtered control signal on
+          the VGA screen in real time. Users could set a new target angle or update PID gains via serial at
+          any time, taking effect immediately without a restart. Our final tuned values — Kp = 250, Kd = 100,
+          Ki = 0.02 — produced stable behavior: the beam moved quickly to a target angle without large
+          oscillations. For the final demonstration, a button press ran the arm through hanging vertically
+          (&minus;90°) → horizontal (0°) → +30° → &minus;30° → back to horizontal, responding smoothly and
+          accurately throughout.
+        </p>
+        <figure class="fig-center" style="max-width: 640px;">
+          <img src="img/vga_trace.jpg" alt="Photograph of the VGA display showing two live plots: the top plot traces the perceived beam angle (red) against the target angle (green dashed) between -90 and +90 degrees, and the bottom plot traces the corresponding PWM motor control signal (cyan) from 0 to 3000.">
+          <figcaption>Live trace of perceived arm angle and PWM signal through the pre-programmed sequence</figcaption>
+        </figure>
+        <p>
+          With these gains, the system was stable across roughly &minus;92° to +68°. The &minus;92° floor
+          corresponds to the arm hanging nearly straight down (its starting position); the +68° ceiling was a
+          mechanical limit, not a control limit — the lever arm physically contacts the wooden block
+          supporting the hinge beyond that point.
+        </p>
+        <table>
+          <tr><th>Transition</th><th>Settling Time</th></tr>
+          <tr><td>&minus;90° → 0°</td><td>~1.78 s</td></tr>
+          <tr><td>0° → +30°</td><td>~1.86 s</td></tr>
+          <tr><td>+30° → &minus;30°</td><td>~2.46 s (longest — motor reverses direction against momentum/gravity)</td></tr>
+          <tr><td>&minus;30° → 0°</td><td>~1.24 s (fastest — smallest movement, already near equilibrium)</td></tr>
+        </table>
+      </section>
+
+      <section id="conclusion">
+        <h2><span class="num">§ 10</span> Conclusion</h2>
+        <p>
+          The final implementation achieved full closed-loop PID control of the 1D helicopter. With Kp = 250,
+          Kd = 100, and Ki = 0.02, the arm moved quickly and smoothly to a target angle, settled without
+          excessive oscillation, and held its position across a stable &minus;92° to +68° range — executing
+          both serial-entered setpoints and the button-triggered movement sequence. Measured settling times
+          stayed within 1–2.5 seconds, with the longest delays occurring when the arm had to reverse direction
+          against momentum and gravity.
+        </p>
+        <p>
+          This lab reinforced how sensing, filtering, actuation, and real-time computation have to work
+          together for a control system to stay stable — and how physical constraints, electrical noise, and
+          numerical representation (like the fixed-point/float mismatch in our Kd bug) can all quietly
+          influence control performance. Live visualization on the VGA display proved essential for tuning
+          and debugging throughout.
+        </p>
+        <div class="callout ok">
+          <strong>AI usage:</strong> we didn't use AI for this lab — the PID control code itself was minimal,
+          and most of the effort went into physically tuning the Kp, Kd, and Ki values on hardware.
+        </div>
+      </section>
+
+      <section id="appendix">
+        <h2><span class="num">§ 11</span> Appendix</h2>
+        <h3>References</h3>
+        <ul>
+          <li>V. Hunter Adams — RP2040 MPU6050 demonstration code and 1D helicopter system diagram (Cornell ECE 4760 course materials), adapted for this project's IMU, VGA, and mechanical setup.</li>
+        </ul>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="#appendix">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

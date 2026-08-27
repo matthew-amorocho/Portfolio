@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Real-Time Flappy Bird on RP2040 — Matthew Amorocho</title>
+  <meta name="description" content="A bare-metal VGA game console built on a Raspberry Pi Pico, with PIO-driven video timing, DMA audio, fixed-point physics, and three physical control modes.">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <!-- ============================= SITE HEADER ============================= -->
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <!-- ============================== DOC HERO ============================== -->
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Real-Time Flappy Bird on RP2040</h1>
+      <p class="dek">
+        A bare-metal recreation and expansion of Dong Nguyen's 2013 mobile game, built entirely from scratch on a
+        Raspberry Pi Pico — software-generated VGA video, DMA-driven audio, fixed-point physics, and three selectable
+        physical control schemes (arcade button, microphone, and IMU tilt).
+      </p>
+      <div class="tag-row">
+        <span class="tag">C</span><span class="tag">RP2040 / ARM Cortex-M0+</span><span class="tag">PIO + DMA</span>
+        <span class="tag">Fixed-Point Math</span><span class="tag">Protothreads</span><span class="tag">MPU6050</span>
+      </div>
+      <p class="authors">Team: Matthew Amorocho, Helen Ni, Selena Zhang · Cornell ECE 4760, Spring 2026</p>
+
+      <!-- Sub-navigation across the project's pages -->
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html" class="current">Overview</a>
+        <a href="high-level-design.html">High-Level Design</a>
+        <a href="hardware.html">Hardware</a>
+        <a href="software.html">Software</a>
+        <a href="results.html">Results</a>
+        <a href="conclusions.html">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <!-- ============================== DOC LAYOUT ============================== -->
+  <div class="doc-layout">
+
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#demo">Demo</a></li>
+        <li><a href="#overview">Overview</a></li>
+        <li><a href="#motivation">Motivation</a></li>
+        <li><a href="#stack">System at a Glance</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="demo">
+        <h2><span class="num">§ 01</span> Demo</h2>
+        <div class="fig-center" style="max-width: 800px; margin: 0 auto;">
+          <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+            <iframe
+              src="https://www.youtube.com/embed/TWBTzghpsnY"
+              title="Flappy Bird on RP2040 Demo"
+              style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"
+              frameborder="0"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+              allowfullscreen>
+            </iframe>
+          </div>
+        </div>
+      </section>
+
+      <section id="overview">
+        <h2><span class="num">§ 02</span> Overview</h2>
+        <p>
+          This project implements a complete recreation, and expansion, of Dong Nguyen's popular 2013 mobile game,
+          <em>Flappy Bird</em>. The game is structured like the original, including gravity-based motion, scrolling
+          obstacles, hand-drawn sprites, scoring, and sound effects. Our version expands on this by introducing
+          multi-modal gameplay, letting the player use either a button, their voice, or a handheld remote to generate flaps.
+        </p>
+        <p>
+          The project runs entirely on the RP2040 microcontroller, generating a 640×480 VGA video signal in software
+          while simultaneously handling real-time input, physics, optimized collision detection, and audio synthesis —
+          all on a chip with no dedicated graphics or audio hardware.
+        </p>
+      </section>
+
+      <section id="motivation">
+        <h2><span class="num">§ 03</span> Motivation &amp; Rationale</h2>
+        <p>
+          The motivation for this project was to recreate a game we had enjoyed when younger, while also exploring the
+          limits of what can be achieved on a resource-constrained microcontroller. <em>Flappy Bird</em> was chosen
+          specifically because its gameplay is simple yet demanding from a real-time systems perspective: smooth
+          animation, precise collision detection, and responsive controls all require careful timing and efficient
+          memory usage, especially without dedicated graphics hardware.
+        </p>
+        <p>
+          Generating VGA video, mixing audio, and handling sensor input concurrently presents a high workload for the
+          system, so we met timing constraints with targeted optimizations — such as only testing the pipe nearest the
+          bird for collisions, and using fixed-point arithmetic throughout the physics and rendering code.
+        </p>
+        <div class="callout">
+          The project builds on publicly available RP2040 VGA graphics libraries. Techniques like direct digital
+          synthesis and fixed-point arithmetic are adapted from models provided by Bruce Land and Hunter Adams in the
+          Cornell ECE 4760 demo code. All third-party code and references are cited in the <a href="appendix.html">References</a>.
+        </div>
+      </section>
+
+      <section id="stack">
+        <h2><span class="num">§ 04</span> System at a Glance</h2>
+        <table>
+          <tr><th>Component</th><th>Details</th></tr>
+          <tr><td>Display</td><td>640×480 VGA, generated via PIO state machines + DMA (no dedicated GPU)</td></tr>
+          <tr><td>Audio</td><td>External SPI DAC; DMA-streamed sound effects + DDS-synthesized background music</td></tr>
+          <tr><td>Concurrency</td><td>Core 0 — rendering &amp; physics (protothreaded); Core 1 — async input handling</td></tr>
+          <tr><td>Controls</td><td>Arcade button · MAX9814 microphone (ADC) · MPU6050 IMU (I²C, tilt-based)</td></tr>
+          <tr><td>Math</td><td>Q15-style fixed-point kinematics, 2D rotation matrices for sprite rendering, DDS for audio</td></tr>
+        </table>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <span></span>
+      <a href="high-level-design.html" class="next"><span class="arrow-label">Next</span>High-Level Design →</a>
+    </nav>
+  </div>
+
+  <!-- ============================= SITE FOOTER ============================= -->
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>

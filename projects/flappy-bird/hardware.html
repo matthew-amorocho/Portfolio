@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hardware Design — Flappy Bird on RP2040 — Matthew Amorocho</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../assets/css/main.css">
+</head>
+<body>
+
+  <header class="site-header">
+    <div class="wrap">
+      <a href="../../index.html" class="brand">Matthew<span class="dot">.</span>Amorocho</a>
+      <nav class="site-nav" id="siteNav">
+        <a href="../../index.html#about">About</a>
+        <a href="../../index.html#projects">Projects</a>
+        <a href="../../index.html#experience">Experience</a>
+        <a href="../../index.html#skills">Skills</a>
+        <a href="../../index.html#contact">Contact</a>
+        <a href="../../assets/Matthew_Amorocho_Resume.pdf" target="_blank" rel="noopener">Resume ↗</a>
+      </nav>
+      <button class="nav-toggle" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+    </div>
+  </header>
+
+  <div class="doc-hero">
+    <div class="wrap">
+      <a href="../../index.html#projects" class="back-link">← Back to Portfolio</a>
+      <h1>Hardware Design</h1>
+      <p class="dek">Breadboard layout, VGA/audio signal generation, and the three physical control interfaces — button, microphone, and IMU.</p>
+      <nav class="doc-subnav" aria-label="Project sections">
+        <a href="index.html">Overview</a>
+        <a href="high-level-design.html">High-Level Design</a>
+        <a href="hardware.html" class="current">Hardware</a>
+        <a href="software.html">Software</a>
+        <a href="results.html">Results</a>
+        <a href="conclusions.html">Conclusions</a>
+        <a href="appendix.html">References</a>
+      </nav>
+    </div>
+  </div>
+
+  <div class="doc-layout">
+    <nav class="doc-toc" aria-label="Table of contents">
+      <h4>On this page</h4>
+      <ol>
+        <li><a href="#system">System Overview</a></li>
+        <li><a href="#video">Video Output</a></li>
+        <li><a href="#audio">Audio Output</a></li>
+        <li><a href="#mic">Microphone Input</a></li>
+        <li><a href="#imu">IMU Input</a></li>
+        <li><a href="#manual">Manual Input</a></li>
+        <li><a href="#gallery">Hardware Gallery</a></li>
+      </ol>
+    </nav>
+
+    <main class="doc-content">
+
+      <section id="system">
+        <h2><span class="num">§ 01</span> System Overview</h2>
+        <p>
+          The system is built around a Raspberry Pi Pico (RP2040) mounted on a solderless breadboard and powered over
+          USB. The RP2040 serves as the central controller for graphics, audio, and user input. All peripherals share
+          a common ground, and 3.3&nbsp;V power is distributed from the Pico to attached sensors and breakout boards.
+          The RP2040's dual-core architecture allows time-critical VGA graphics and game logic to run independently
+          from asynchronous input handling.
+        </p>
+        <p>
+          The button, microphone, and IMU were each mounted in a custom 3D-printed stand designed in Autodesk Fusion,
+          providing stable positioning and making the different control modes easier to use during gameplay, as shown
+          in the gallery below.
+        </p>
+      </section>
+
+      <section id="video">
+        <h2><span class="num">§ 02</span> Video Output</h2>
+        <p>
+          Video output is a standard 640×480 VGA signal generated using the RP2040's PIO state machines and DMA to
+          meet strict timing requirements. Horizontal sync, vertical sync, and RGB color signals are driven directly
+          from GPIO pins through a resistor-ladder digital-to-analog converter.
+        </p>
+        <div class="callout">
+          This VGA hardware design and pin-mapping approach is adapted from the Cornell ECE 4760 RP2040 VGA graphics
+          libraries developed by Bruce Land and Hunter Adams, which provided the baseline timing configuration and
+          signal generation strategy.
+        </div>
+        <figure>
+          <img src="img/hw_diagram.png" alt="Hardware block diagram of the RP2040 Flappy Bird system, showing connections between the microcontroller, VGA DAC, audio DAC, microphone, IMU, and buttons.">
+          <figcaption>Full hardware block diagram</figcaption>
+        </figure>
+      </section>
+
+      <section id="audio">
+        <h2><span class="num">§ 03</span> Audio Output</h2>
+        <p>
+          Audio output is handled by an external SPI digital-to-analog converter connected to the RP2040 via GPIO
+          pins for data, clock, and chip select. The DAC output is routed to a 3.5&nbsp;mm audio jack to support
+          headphones or external speakers. Sound effects stream via DMA for low-latency playback, while background
+          audio is synthesized in software.
+        </p>
+        <div class="callout">
+          The DAC wiring and DMA-based audio pipeline follow the Cornell ECE 4760 RP2040 audio examples by Hunter
+          Adams, modified for our specific pin assignments and game logic.
+        </div>
+      </section>
+
+      <section id="mic">
+        <h2><span class="num">§ 04</span> Microphone Input</h2>
+        <p>
+          Voice-based control uses an Adafruit MAX9814 microphone amplifier, powered at 3.3&nbsp;V, with its analog
+          output connected to one of the RP2040's ADC pins. The MAX9814's built-in automatic gain control lets the
+          system reliably detect claps or short vocal bursts without additional analog filtering, enabling
+          microphone-based flapping as an alternative control mode.
+        </p>
+      </section>
+
+      <section id="imu">
+        <h2><span class="num">§ 05</span> IMU Input</h2>
+        <p>
+          Motion-based control is provided by an MPU6050 accelerometer and gyroscope connected over I²C. The IMU is
+          sampled periodically to measure orientation and acceleration, and a tilt-based metric derived from the
+          accelerometer data triggers a flap when the controller is rotated past a threshold. Initialization and
+          register usage follow standard MPU6050 datasheet examples and reference implementations.
+        </p>
+      </section>
+
+      <section id="manual">
+        <h2><span class="num">§ 06</span> Manual Input</h2>
+        <p>
+          Manual input is supported through an Adafruit 60&nbsp;mm arcade button as well as several smaller tactile
+          buttons, wired as digital inputs to GPIO pins for flapping, mode selection, and menu navigation. Software
+          debouncing ensures reliable operation. With the described wiring, pin assignments, and referenced VGA/audio
+          designs, this hardware setup can be reproduced by another student using the same components and breadboard layout.
+        </p>
+      </section>
+
+      <section id="gallery">
+        <h2><span class="num">§ 07</span> Hardware Gallery</h2>
+        <div class="fig-row">
+          <figure style="margin:0;">
+            <img src="img/button_stand.png" alt="3D-printed arcade button stand designed in Autodesk Fusion.">
+            <figcaption>Button Stand</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/imu_holder.png" alt="3D-printed handheld IMU holder for tilt-based control.">
+            <figcaption>IMU Holder</figcaption>
+          </figure>
+          <figure style="margin:0;">
+            <img src="img/mic_stand.png" alt="3D-printed microphone stand for the MAX9814 amplifier module.">
+            <figcaption>Microphone Stand</figcaption>
+          </figure>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <div class="wrap">
+    <nav class="doc-pagenav">
+      <a href="high-level-design.html"><span class="arrow-label">Previous</span>← High-Level Design</a>
+      <a href="software.html" class="next"><span class="arrow-label">Next</span>Software Design →</a>
+    </nav>
+  </div>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p>© 2026 Matthew Amorocho. Project by Matthew Amorocho, Helen Ni &amp; Selena Zhang — Cornell ECE 4760.</p>
+      <div class="footer-links">
+        <a href="../../index.html">Portfolio Home</a>
+        <a href="appendix.html">References</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="../../assets/js/main.js"></script>
+</body>
+</html>
